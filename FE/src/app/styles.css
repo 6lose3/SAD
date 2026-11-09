@@ -1,0 +1,13 @@
+@import "../shared/styles/base.css";
+@import "../shared/ui/styles.css";
+@import "./layout/styles.css";
+@import "../features/services/styles.css";
+@import "../shared/ui/Badge.css";
+@import "../features/tasks/styles.css";
+@import "../features/settings/styles.css";
+@import "../features/notifications/styles.css";
+@import "../features/chat/styles.css";
+@import "../features/workspace/styles.css";
+@import "../features/auth/styles.css";
+@import "./AboutDialog.css";
+@import "../shared/styles/accessibility.css";

@@ -1,0 +1,129 @@
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background: #f7f7f6;
+}
+.login-card {
+  width: min(100%, 420px);
+  padding: 38px;
+  border: 1px solid #e6e6e3;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 6%);
+}
+.login-card h1 {
+  margin-bottom: 10px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 600;
+}
+.login-card > .muted {
+  margin-bottom: 28px;
+  text-align: center;
+  line-height: 1.7;
+}
+.login-submit {
+  width: 100%;
+  justify-content: center;
+  margin-top: 6px;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  color: #888;
+  font-size: 12px;
+  letter-spacing: 1px;
+  margin: 3px 0 25px;
+}
+.auth-brand img {
+  width: 35px;
+  height: 35px;
+}
+.auth-switch {
+  display: flex;
+  justify-content: center;
+  gap: 30px;
+  margin-bottom: 24px;
+}
+.auth-switch button {
+  padding: 6px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+.auth-switch button[aria-pressed="true"] {
+  color: var(--text);
+  border-color: currentColor;
+}
+.auth-email,
+.auth-message {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  margin: 0 0 16px;
+}
+.code-field {
+  margin-bottom: 18px;
+}
+.code-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.code-field > .field {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.code-field > .button {
+  align-self: flex-end;
+  min-height: 41px;
+  font-size: 11px;
+}
+.form-error {
+  color: #b96565;
+  font-size: 12px;
+  margin: 12px 0;
+}
+.auth-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18px;
+  color: #aaa;
+  font-size: 10px;
+}
+.auth-bottom > button {
+  padding: 0;
+  color: #888;
+  font-size: 11px;
+}
+.auth-bottom > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+@media (max-width: 760px) {
+  .auth-brand {
+    font-size: 11px;
+    gap: 11px;
+  }
+  .auth-brand img {
+    width: 33px;
+    height: 33px;
+  }
+  .code-field {
+    gap: 8px;
+  }
+  .code-field > .button {
+    font-size: 10px;
+    padding: 8px 10px;
+  }
+  .auth-bottom {
+    font-size: 9px;
+  }
+}

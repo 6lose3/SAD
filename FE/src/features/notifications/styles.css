@@ -1,0 +1,123 @@
+.notice-detail-text {
+  white-space: pre-wrap;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.notifications-panel {
+  padding: 21px 23px 0;
+}
+.notifications-panel .checkbox-label {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.notice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 25px 0;
+  border-top: 1px solid var(--border);
+}
+.notice-row > .service-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+.notice-row > .service-icon > svg {
+  width: 19px;
+}
+.notice-content {
+  flex: 1;
+  min-width: 0;
+}
+.notice-content h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #666;
+  line-height: 1.8;
+}
+.notice-content h3 > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #777;
+}
+.notice-row.unread .notice-content h3 {
+  color: #333;
+}
+.notice-content p {
+  font-size: 12px;
+  line-height: 1.9;
+  color: #999;
+  margin-top: 9px;
+}
+.notice-content > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 13px;
+}
+.notice-content > div > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: #aaa;
+}
+.notice-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 17px;
+  padding-top: 4px;
+}
+@media (max-width: 760px) {
+  .notifications-panel {
+    padding: 16px 15px 0;
+  }
+  .notifications-panel .checkbox-label {
+    margin-left: auto;
+    font-size: 10px;
+  }
+  .notice-row {
+    display: grid;
+    grid-template-columns: 31px 1fr;
+    gap: 12px;
+    padding: 23px 0;
+  }
+  .notice-row > .service-icon {
+    width: 31px;
+    height: 31px;
+    border-radius: 8px;
+  }
+  .notice-row > .service-icon > svg {
+    width: 17px;
+  }
+  .notice-content h3 {
+    font-size: 12px;
+  }
+  .notice-content p {
+    font-size: 12px;
+  }
+  .notice-content > div {
+    gap: 9px;
+  }
+  .notice-content > div > span:last-child {
+    font-size: 9px;
+  }
+  .notice-actions {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 18px;
+    padding: 0;
+  }
+  .notice-actions .text-link,
+  .notice-actions .subtle-button {
+    font-size: 10px;
+  }
+}

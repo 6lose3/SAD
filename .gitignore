@@ -1,0 +1,27 @@
+# 本地隐藏文件（含 .env、.env.example 和 .repo）
+.*
+!.gitignore
+!.dockerignore
+!.env.example
+
+# 构建产物和依赖
+bin/
+FE/node_modules/
+FE/dist/
+FE/*.tsbuildinfo
+/BE/be
+/BE/be.exe
+/MCP/mcp
+/MCP/mcp.exe
+*.test
+*.test.exe
+
+# 测试覆盖率
+coverage/
+coverage.out
+
+# 日志、抓包和本地 SQLite 数据
+*.log
+*.har
+*.db
+*.db-*

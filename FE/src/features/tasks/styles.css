@@ -1,0 +1,248 @@
+.task-table-row .schedule {
+  flex-wrap: wrap;
+}
+.schedule small {
+  width: 100%;
+  color: #777;
+  font-size: 11px;
+}
+.task-panel {
+  padding: 20px 22px 0;
+  overflow: hidden;
+}
+.task-table-head,
+.task-table-row {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) 125px 75px 92px;
+  align-items: center;
+  gap: 12px;
+}
+.task-table-head {
+  margin: 0 -22px;
+  padding: 11px 22px;
+  font-size: 10px;
+  color: #999;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: #fafafa;
+}
+.task-table-head > span:last-child {
+  text-align: right;
+}
+.task-table-row {
+  padding: 23px 0;
+  border-bottom: 1px solid var(--border);
+}
+.task-table-row:last-child {
+  border-bottom: 0;
+}
+.task-name {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0;
+  min-width: 0;
+}
+.task-name .service-icon {
+  width: 33px;
+  height: 33px;
+  border-radius: 8px;
+}
+.task-name .service-icon > svg {
+  width: 18px;
+}
+.task-name > div {
+  min-width: 0;
+}
+.task-name strong {
+  font-size: 12px;
+  font-weight: 500;
+  display: block;
+}
+.task-name p {
+  font-size: 11px;
+  line-height: 1.8;
+  color: #999;
+  margin-top: 5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.task-name small {
+  font-size: 9px;
+  color: #aaa;
+  display: block;
+  margin-top: 6px;
+}
+.schedule {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: #999;
+}
+.task-table-row > .badge {
+  justify-self: start;
+}
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 3px;
+}
+.row-actions .icon-button {
+  width: 27px;
+  height: 29px;
+}
+.gentle-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 22px 2px;
+  color: #aaa;
+}
+.gentle-tip > svg {
+  width: 17px;
+  margin-top: 2px;
+}
+.gentle-tip strong {
+  font-size: 11px;
+  font-weight: 500;
+  color: #888;
+}
+.gentle-tip p {
+  font-size: 11px;
+  line-height: 1.9;
+  margin-top: 6px;
+}
+.execution-log {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 15px;
+  background: #f7f9f7;
+  border-radius: 9px;
+  color: #879b8d;
+}
+.execution-log > div {
+  flex: 1;
+}
+.execution-log strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+.execution-log p {
+  font-size: 11px;
+  color: #999;
+  margin-top: 7px;
+  line-height: 1.8;
+}
+.execution-log small {
+  display: block;
+  font-size: 10px;
+  color: #aaa;
+  margin-top: 9px;
+}
+@media (max-width: 1100px) and (min-width: 761px) {
+  .task-panel {
+    padding: 18px 16px 0;
+  }
+  .task-table-head,
+  .task-table-row {
+    grid-template-columns: minmax(150px, 1fr) 82px 65px 78px;
+    gap: 7px;
+  }
+  .task-table-head {
+    padding: 11px 16px;
+    margin: 0 -16px;
+  }
+  .task-name > .service-icon {
+    display: none;
+  }
+  .task-name p {
+    font-size: 10px;
+  }
+  .schedule {
+    font-size: 9px;
+  }
+  .schedule > svg {
+    display: none;
+  }
+  .task-table-row > .badge {
+    font-size: 9px;
+  }
+  .row-actions {
+    gap: 0;
+  }
+  .row-actions .icon-button {
+    width: 25px;
+  }
+}
+@media (max-width: 760px) {
+  .task-panel {
+    padding: 15px 15px 0;
+  }
+  .task-table-head {
+    display: none;
+  }
+  .task-table-row {
+    grid-template-columns: 1fr auto;
+    gap: 13px 7px;
+    padding: 20px 0;
+  }
+  .task-name {
+    grid-column: 1/-1;
+    gap: 9px;
+  }
+  .task-name strong {
+    font-size: 12px;
+  }
+  .task-name p {
+    font-size: 11px;
+    white-space: normal;
+    line-height: 1.9;
+  }
+  .task-name small {
+    font-size: 9px;
+  }
+  .task-table-row > .schedule {
+    grid-column: 1;
+    grid-row: 2;
+    padding-left: 42px;
+    font-size: 10px;
+  }
+  .task-table-row > .badge {
+    grid-column: 1;
+    grid-row: 3;
+    margin: -6px 0 0 42px;
+    font-size: 9px;
+  }
+  .task-table-row > .row-actions {
+    grid-column: 2;
+    grid-row: 2/4;
+    align-self: center;
+  }
+  .row-actions .icon-button {
+    width: 28px;
+    height: 29px;
+  }
+  .gentle-tip {
+    padding: 21px 2px;
+    gap: 9px;
+  }
+  .gentle-tip p {
+    font-size: 11px;
+  }
+  .execution-log {
+    padding: 12px;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .execution-log > .badge {
+    margin-left: 28px;
+  }
+  .execution-log small {
+    font-size: 9px;
+    line-height: 1.8;
+  }
+}

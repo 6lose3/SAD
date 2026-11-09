@@ -1,0 +1,277 @@
+.service-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.service-card {
+  padding: 20px 19px 0;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+.service-card:hover {
+  border-color: #c9c9c9;
+}
+.service-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 17px;
+}
+.service-card-top .badge {
+  background: none;
+  padding: 0;
+  font-size: 9px;
+}
+.service-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #f5f5f5;
+  color: #737373;
+}
+.service-icon.small {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.service-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  text-align: left;
+  width: fit-content;
+}
+.service-title h3 {
+  font-size: 14px;
+  font-weight: 550;
+}
+.service-title > svg {
+  width: 13px;
+  color: #999;
+}
+.service-card > p {
+  color: #8a8a8a;
+  font-size: 12px;
+  line-height: 1.95;
+  margin-top: 10px;
+  flex: 1;
+}
+.service-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0;
+}
+.service-tags > span:not(.badge) {
+  background: #f7f7f7;
+  color: #999;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 9px;
+}
+.service-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #f1f1f1;
+  padding: 12px 0;
+  min-height: 49px;
+}
+.service-card-bottom > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  color: #999;
+}
+.service-card-bottom small {
+  font-size: 9px;
+  color: #b3b3b3;
+}
+.service-detail-intro {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 22px;
+}
+.service-detail-intro > div {
+  flex: 1;
+}
+.service-detail-intro strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+.service-detail-intro p {
+  font-size: 10px;
+  color: #999;
+  margin-top: 5px;
+}
+.tool-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tool-list > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 11px;
+  color: #888;
+  border: 1px solid #eee;
+  border-radius: 7px;
+}
+.permission-box {
+  display: flex;
+  gap: 12px;
+  background: #f8f8f8;
+  border-radius: 9px;
+  padding: 17px;
+  margin: 24px 0 20px;
+  color: #888;
+}
+.permission-box strong {
+  font-size: 12px;
+  font-weight: 500;
+  color: #666;
+}
+.permission-box p {
+  font-size: 11px;
+  line-height: 1.8;
+  margin-top: 6px;
+}
+.permission-box small {
+  display: block;
+  font-size: 10px;
+  line-height: 1.8;
+  color: #aaa;
+  margin-top: 8px;
+}
+.permission-inline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: #aaa;
+  margin-top: 17px;
+  line-height: 1.8;
+}
+@media (max-width: 1100px) and (min-width: 761px) {
+  .service-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .service-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+  .service-card {
+    padding: 14px 12px 0;
+    border-radius: 10px;
+  }
+  .service-card-top {
+    margin-bottom: 14px;
+    gap: 5px;
+  }
+  .service-card-top .service-icon {
+    width: 33px;
+    height: 33px;
+    border-radius: 8px;
+  }
+  .service-card-top .service-icon > svg {
+    width: 19px;
+  }
+  .service-card-top .badge {
+    font-size: 8px;
+    gap: 4px;
+  }
+  .service-card-top .status-dot {
+    width: 3px;
+    height: 3px;
+  }
+  .service-title {
+    gap: 4px;
+  }
+  .service-title h3 {
+    font-size: 12px;
+  }
+  .service-title > svg {
+    width: 11px;
+  }
+  .service-card > p {
+    font-size: 11px;
+  }
+  .service-tags {
+    gap: 4px;
+    margin: 13px 0;
+  }
+  .service-tags > span:not(.badge) {
+    font-size: 8px;
+    padding: 3px 4px;
+  }
+  .service-card-bottom {
+    min-height: 43px;
+    gap: 6px;
+  }
+  .service-card-bottom > span {
+    font-size: 9px;
+  }
+  .service-card-bottom small {
+    display: none;
+  }
+  .service-card-bottom .text-link {
+    font-size: 9px;
+  }
+  .service-card .toggle {
+    width: 27px;
+    height: 16px;
+  }
+  .service-card .toggle > span {
+    width: 12px;
+    height: 12px;
+  }
+  .service-card .toggle.on > span {
+    transform: translateX(11px);
+  }
+  .service-detail-intro {
+    gap: 11px;
+  }
+  .service-detail-intro > .service-icon {
+    width: 38px;
+    height: 38px;
+  }
+  .service-detail-intro p {
+    font-size: 9px;
+  }
+  .permission-box {
+    gap: 10px;
+    padding: 14px;
+  }
+  .permission-box strong {
+    font-size: 11px;
+  }
+  .permission-box p {
+    font-size: 11px;
+  }
+  .permission-box small {
+    font-size: 9px;
+  }
+  .tool-list > span {
+    font-size: 10px;
+    padding: 7px 8px;
+  }
+}
