@@ -25,10 +25,10 @@ func (s *Service) Login(ctx context.Context, studentID, password string) (*tongj
 	client.HTTPClient.Transport = omitReferer{http.DefaultTransport}
 	flow, err := client.BeginLogin(ctx, studentID)
 	if err != nil {
+		if errors.Is(err, tongji.ErrCaptchaRequired) {
+			return nil, httpx.NewFault(409, "CAPTCHA_REQUIRED", "同济认证触发验证码，连接失败")
+		}
 		return nil, httpx.NewFault(502, "LOGIN_UNAVAILABLE", "无法初始化统一认证，请重新连接")
-	}
-	if flow.NeedsCaptcha {
-		return nil, httpx.NewFault(409, "CAPTCHA_REQUIRED", "同济认证触发验证码，连接失败")
 	}
 	if _, err = flow.Submit(ctx, password); err != nil {
 		if errors.Is(err, tongji.ErrCaptchaRequired) {

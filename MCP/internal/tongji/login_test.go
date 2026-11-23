@@ -24,18 +24,11 @@ func (t *fictionalTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 	}
 	return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
-func TestCaptchaStopsBeforePasswordSubmission(t *testing.T) {
+func TestCaptchaStopsAtBeginLogin(t *testing.T) {
 	transport := &fictionalTransport{}
 	client := NewClient("", "")
 	client.HTTPClient.Transport = transport
-	flow, err := client.BeginLogin(context.Background(), "20990001")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !flow.NeedsCaptcha {
-		t.Fatal("captcha challenge not recognized")
-	}
-	_, err = flow.Submit(context.Background(), "fictional-password")
+	_, err := client.BeginLogin(context.Background(), "20990001")
 	if !errors.Is(err, ErrCaptchaRequired) {
 		t.Fatalf("got %v", err)
 	}

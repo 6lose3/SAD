@@ -19,8 +19,6 @@ var ErrCaptchaRequired = errors.New("campus captcha required")
 const iamURL = "https://iam.tongji.edu.cn"
 
 type LoginFlow struct {
-	NeedsCaptcha bool
-
 	client *Client
 	page   *url.URL
 	action *url.URL
@@ -65,11 +63,14 @@ func (c *Client) BeginLogin(ctx context.Context, studentID string) (*LoginFlow, 
 		return nil, err
 	}
 
-	flow.NeedsCaptcha, err = strconv.ParseBool(strings.TrimSpace(string(result)))
+	needsCaptcha, err := strconv.ParseBool(strings.TrimSpace(string(result)))
 	if err != nil {
 		return nil, err
 	}
-	c.debugf("[login] stage=captcha_check required=%t", flow.NeedsCaptcha)
+	c.debugf("[login] stage=captcha_check required=%t", needsCaptcha)
+	if needsCaptcha {
+		return nil, ErrCaptchaRequired
+	}
 
 	return flow, nil
 }
@@ -77,17 +78,13 @@ func (c *Client) BeginLogin(ctx context.Context, studentID string) (*LoginFlow, 
 // Submit 用密码完成 IAM 认证、OAuth 跳转及教务会话交换。
 
 func (f *LoginFlow) Submit(ctx context.Context, password string) (Session, error) {
-	f.client.debugf("[login] stage=IAM_password captcha_required=%t", f.NeedsCaptcha)
+	f.client.debugf("[login] stage=IAM_password")
 	encrypted, err := encryptPassword(password, passwordPublicKey)
 	if err != nil {
 		return Session{}, err
 	}
 
 	f.fields.Set("j_password", encrypted)
-	if f.NeedsCaptcha {
-		return Session{}, ErrCaptchaRequired
-	}
-
 	authURL := iamURL + "/idp/authcenter/ActionAuthChain?" + url.Values{
 		"authnLcKey": {f.fields.Get("authnLcKey")},
 	}.Encode()
