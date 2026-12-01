@@ -24,10 +24,11 @@ type Server struct {
 	config      Config
 	connections *campus.Connections
 	logger      *slog.Logger
+	services    []serviceTool
 }
 
 func New(cfg Config, logger *slog.Logger) *Server {
-	return &Server{cfg, campus.NewConnections(campus.New()), logger}
+	return &Server{config: cfg, connections: campus.NewConnections(campus.New()), logger: logger, services: newServiceTools(nil)}
 }
 func (s *Server) Cleanup(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
@@ -124,19 +125,26 @@ func (s *Server) authorize(token string) (*campus.Record, string, error) {
 	// OAuth remains valid independently of the current campus connection.
 	return s.connections.User(g.UserID), g.Scope, nil
 }
+func (s *Server) authorizedRecord(token, name string) (*campus.Record, error) {
+	record, scope, err := s.authorize(token)
+	if err != nil {
+		return nil, err
+	}
+	if scope != "*" && !contains(strings.Fields(scope), name) {
+		return nil, httpx.NewFault(403, "INSUFFICIENT_SCOPE", "未授权该校园工具")
+	}
+	if record == nil {
+		return nil, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "请通过平台重新连接教务")
+	}
+	return record, nil
+}
 func (s *Server) query(ctx context.Context, token, name string, args campus.Arguments, output *httpx.Result) error {
 	if err := campus.Validate(name, args); err != nil {
 		return httpx.NewFault(400, "INVALID_ARGUMENTS", err.Error())
 	}
-	record, scope, err := s.authorize(token)
+	record, err := s.authorizedRecord(token, name)
 	if err != nil {
 		return err
-	}
-	if scope != "*" && !contains(strings.Fields(scope), name) {
-		return httpx.NewFault(403, "INSUFFICIENT_SCOPE", "未授权该教务操作")
-	}
-	if record == nil {
-		return httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "请通过平台重新连接教务")
 	}
 	data, err := s.connections.Execute(ctx, record, name, args)
 	if err != nil {
@@ -227,6 +235,9 @@ func (s *Server) protocol(token string) *mcp.Server {
 		default:
 			add(s, protocol, token, spec, func(noArgs) campus.Arguments { return campus.Arguments{} })
 		}
+	}
+	for _, tool := range s.services {
+		tool.register(s, protocol, token)
 	}
 	return protocol
 }

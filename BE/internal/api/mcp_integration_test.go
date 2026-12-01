@@ -154,8 +154,14 @@ func TestSiteAccountMCPGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != len(campus.Tools) {
-		t.Fatalf("got %d MCP tools, want %d", len(tools.Tools), len(campus.Tools))
+	toolNames := make(map[string]bool, len(tools.Tools))
+	for _, tool := range tools.Tools {
+		toolNames[tool.Name] = true
+	}
+	for _, name := range []string{"tongji_grades", "tongji_canvas_todos", "tongji_news_before", "tongji_mail_send", "tongji_library_reserve"} {
+		if !toolNames[name] {
+			t.Fatalf("MCP is missing %s", name)
+		}
 	}
 
 	var modelCalls atomic.Int32
@@ -172,8 +178,8 @@ func TestSiteAccountMCPGeneration(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			t.Error(err)
 		}
-		if len(request.Tools) != len(campus.Tools) {
-			t.Errorf("model got %d tools", len(request.Tools))
+		if len(request.Tools) != len(tools.Tools) {
+			t.Errorf("model got %d tools, want %d", len(request.Tools), len(tools.Tools))
 		}
 		if !request.Stream {
 			t.Error("model request must enable streaming")

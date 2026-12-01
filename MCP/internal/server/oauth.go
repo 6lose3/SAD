@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"sad/mcp/internal/auth"
-	"sad/mcp/internal/campus"
 	"sad/mcp/internal/httpx"
 )
 
@@ -37,10 +36,7 @@ func validRedirect(v string) bool {
 func (s *Server) oauthRoutes(mux *http.ServeMux) {
 	origin := s.config.PublicOrigin
 	metadata := func(w http.ResponseWriter, r *http.Request) {
-		scopes := make([]string, len(campus.Tools))
-		for i, t := range campus.Tools {
-			scopes[i] = t.Name
-		}
+		scopes := s.toolScopes(true)
 		rawJSON(w, 200, map[string]any{"issuer": origin, "authorization_endpoint": origin + "/oauth/authorize", "token_endpoint": origin + "/oauth/token", "registration_endpoint": origin + "/oauth/register", "revocation_endpoint": origin + "/oauth/revoke", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": scopes})
 	}
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", metadata)
@@ -127,12 +123,11 @@ func (s *Server) beginAuthorization(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := strings.Fields(q.Get("scope"))
 	if len(scope) == 0 {
-		for _, t := range campus.Tools {
-			scope = append(scope, t.Name)
-		}
+		scope = s.toolScopes(false)
 	}
+	supported := s.toolScopes(true)
 	for _, v := range scope {
-		if err := campus.Validate(v, campus.Arguments{}); err != nil && v != "tongji_timetable" {
+		if !contains(supported, v) {
 			oauthError(w, 400, "invalid_scope")
 			return
 		}

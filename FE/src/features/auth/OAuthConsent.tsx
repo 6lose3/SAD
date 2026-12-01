@@ -10,6 +10,18 @@ const scopeLabels: Record<string, string> = {
   tongji_current_term: "当前学期",
   tongji_calendars: "学期列表",
   tongji_timetable: "课程表",
+  tongji_canvas_todos: "Canvas 作业和测验待办",
+  tongji_news_before: "同济要闻",
+  tongji_mail_unread: "未读邮件和摘要",
+  tongji_mail_before: "按接收时间查询邮件和摘要",
+  tongji_mail_send: "使用同济邮箱发送邮件",
+  tongji_library_rooms: "图书馆研习室列表",
+  tongji_library_available: "指定研习室的空闲时段",
+  tongji_library_schedule: "指定研习室的多日预约时段",
+  tongji_library_find: "按日期、时段和人数查找空闲研习室",
+  tongji_library_detail: "研习室详情和可选预约标题",
+  tongji_library_mine: "本人研习室预约",
+  tongji_library_reserve: "为本人提交研习室预约",
 };
 type Request = { clientName: string; redirectUri: string; scope: string[] };
 export default function OAuthConsent({ requestId }: { requestId: string }) {
@@ -53,17 +65,17 @@ export default function OAuthConsent({ requestId }: { requestId: string }) {
   return (
     <main className="page-container">
       <section className="panel settings-panel">
-        <h2>授权访问教务</h2>
+        <h2>授权使用校园工具</h2>
         {request ? (
           <>
-            <p>{request.clientName} 请求使用当前账号查询以下教务信息：</p>
+            <p>{request.clientName} 请求以当前账号执行以下操作。</p>
             <ul>
               {request.scope.map((scope) => (
                 <li key={scope}>{scopeLabels[scope]}</li>
               ))}
             </ul>
             <p className="muted">授权后返回：{request.redirectUri}</p>
-            <p>授权有效期为 8 小时。查询前仍需在个人设置中连接教务。</p>
+            <p>授权有效期为 8 小时。使用工具前请在个人设置中连接教务。</p>
             <button
               className="button primary"
               disabled={busy}

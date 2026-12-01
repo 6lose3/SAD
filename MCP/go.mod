@@ -6,6 +6,7 @@ require (
 	github.com/andybalholm/brotli v1.1.1
 	github.com/klauspost/compress v1.18.2
 	github.com/modelcontextprotocol/go-sdk v1.8.0
+	golang.org/x/net v0.51.0
 	modernc.org/sqlite v1.43.0
 )
 

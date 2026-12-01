@@ -161,6 +161,16 @@ func TestOAuthAndConnectionBoundary(t *testing.T) {
 	if err != nil || result.IsError {
 		t.Fatalf("MCP tool failed: %v %v", result, err)
 	}
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "tongji_mail_send", Arguments: map[string]string{
+		"to": "recipient@example.test", "subject": "Fictional subject", "content": "Fictional message",
+	}})
+	if err != nil || !result.IsError || len(result.Content) != 1 {
+		t.Fatalf("a grades-only grant must deny mail sending: %v %v", result, err)
+	}
+	denial, ok := result.Content[0].(*mcp.TextContent)
+	if !ok || !strings.Contains(denial.Text, "INSUFFICIENT_SCOPE") {
+		t.Fatalf("expected an OAuth scope error, got %v", result.Content)
+	}
 	s.connections = campus.NewConnections(upstream)
 	want(request("POST", "/internal/tools/tongji_grades", connected.Data.Token, map[string]any{}), 401)
 	want(request("POST", "/internal/tools/tongji_grades", token.Access, map[string]any{}), 409)

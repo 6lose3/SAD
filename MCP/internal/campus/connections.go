@@ -112,14 +112,20 @@ func (s *Connections) Cleanup() {
 		s.find(h)
 	}
 }
-func (s *Connections) Execute(ctx context.Context, r *Record, name string, args Arguments) (httpx.Result, error) {
+func (r *Record) acquire(ctx context.Context) error {
 	select {
 	case r.gate <- struct{}{}:
-		defer func() { <-r.gate }()
+		return nil
 	case <-ctx.Done():
-		return httpx.Result{}, ctx.Err()
+		return ctx.Err()
 	}
+}
 
+func (s *Connections) Execute(ctx context.Context, r *Record, name string, args Arguments) (httpx.Result, error) {
+	if err := r.acquire(ctx); err != nil {
+		return httpx.Result{}, err
+	}
+	defer func() { <-r.gate }()
 	r.mu.Lock()
 	if r.revoked || !time.Now().Before(r.ExpiresAt) {
 		r.password = ""
@@ -165,4 +171,24 @@ func (s *Connections) Execute(ctx context.Context, r *Record, name string, args 
 		return httpx.Result{}, httpx.NewFault(502, "CAMPUS_QUERY_FAILED", "教务查询失败")
 	}
 	return httpx.Result{Mode: "live", Source: "同济教务系统", FetchedAt: time.Now().UTC(), Data: data}, nil
+}
+
+// ExecuteService uses the current connection's credentials for a separate campus service.
+func (r *Record) ExecuteService(ctx context.Context, source string, run func(context.Context, string, string) (any, error)) (httpx.Result, error) {
+	if err := r.acquire(ctx); err != nil {
+		return httpx.Result{}, err
+	}
+	defer func() { <-r.gate }()
+	r.mu.Lock()
+	active := !r.revoked && time.Now().Before(r.ExpiresAt)
+	studentID, password := r.StudentID, r.password
+	r.mu.Unlock()
+	if !active {
+		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请重新连接")
+	}
+	data, err := run(ctx, studentID, password)
+	if err != nil {
+		return httpx.Result{}, err
+	}
+	return httpx.Result{Mode: "live", Source: source, FetchedAt: time.Now().UTC(), Data: data}, nil
 }
