@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -174,8 +175,56 @@ func TestOAuthAndConnectionBoundary(t *testing.T) {
 	s.connections = campus.NewConnections(upstream)
 	want(request("POST", "/internal/tools/tongji_grades", connected.Data.Token, map[string]any{}), 401)
 	want(request("POST", "/internal/tools/tongji_grades", token.Access, map[string]any{}), 409)
+	var callbacks atomic.Int32
+	var callbackCaptcha atomic.Bool
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callbacks.Add(1)
+		if r.Method != "POST" || r.URL.Path != "/internal/campus/ensure" || r.Header.Get("X-SAD-Service-Key") != key {
+			t.Error("unexpected backend callback")
+			w.WriteHeader(401)
+			return
+		}
+		var input struct{ UserID string }
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.UserID != "user-a" {
+			t.Error("callback must use identity from the OAuth grant")
+			w.WriteHeader(400)
+			return
+		}
+		if callbackCaptcha.Load() {
+			httpx.Fail(w, r, httpx.NewFault(409, "CAPTCHA_REQUIRED", "fictional captcha"))
+			return
+		}
+		if _, err := s.connections.Connect(r.Context(), input.UserID, "20990001", "fictional-password"); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		httpx.JSON(w, r, map[string]bool{"ready": true})
+	}))
+	defer backend.Close()
+	s.config.BackendURL, s.config.ServiceKey = backend.URL, key
+	want(request("POST", "/internal/tools/tongji_calendars", token.Access, map[string]any{}), 403)
+	if callbacks.Load() != 0 {
+		t.Fatal("scope denial must happen before contacting BE")
+	}
+	want(request("POST", "/internal/tools/tongji_grades", token.Access, map[string]any{}), 200)
+	want(request("POST", "/internal/tools/tongji_grades", token.Access, map[string]any{}), 200)
+	if callbacks.Load() != 1 {
+		t.Fatal("OAuth must rebuild a missing connection once and reuse it")
+	}
+	s.connections.Revoke("user-a")
+	callbackCaptcha.Store(true)
+	queries := upstream.queries
+	want(request("POST", "/internal/tools/tongji_grades", token.Access, map[string]any{}), 409)
+	if callbacks.Load() != 2 || upstream.queries != queries {
+		t.Fatal("captcha must fail without retrying or executing the query")
+	}
+	callbackCaptcha.Store(false)
+	want(request("POST", "/internal/tools/tongji_grades", token.Access, map[string]any{}), 200)
 	if err := store.Revoke(token.Access, client.ID); err != nil {
 		t.Fatal(err)
 	}
 	want(request("POST", "/internal/tools/tongji_grades", token.Access, map[string]any{}), 401)
+	if callbacks.Load() != 3 {
+		t.Fatal("revoked OAuth must not trigger a connection callback")
+	}
 }

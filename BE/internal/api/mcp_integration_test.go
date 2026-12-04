@@ -140,6 +140,7 @@ func TestSiteAccountMCPGeneration(t *testing.T) {
 	}
 	// Use an OAuth grant to test the real MCP/Agent stream without an upstream login.
 	f.server.connections[testID] = campus.Connection{Token: oauth.Token, Connected: true, ExpiresAt: time.Now().Add(time.Hour)}
+	f.campus.connections[testID] = f.server.connections[testID]
 	client := mcp.NewClient(&mcp.Implementation{Name: "account-integration-test", Version: "1.0.0"}, nil)
 	transport := &mcp.StreamableClientTransport{
 		Endpoint: endpoint, HTTPClient: &http.Client{Transport: mcpGrantTransport{oauth.Token}, Timeout: 5 * time.Second},

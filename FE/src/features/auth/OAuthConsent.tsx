@@ -75,7 +75,10 @@ export default function OAuthConsent({ requestId }: { requestId: string }) {
               ))}
             </ul>
             <p className="muted">授权后返回：{request.redirectUri}</p>
-            <p>授权有效期为 8 小时。使用工具前请在个人设置中连接教务。</p>
+            <p>
+              授权有效期为 8
+              小时。请先在个人设置中保存同济认证密码，使用工具时系统会自动连接。
+            </p>
             <button
               className="button primary"
               disabled={busy}

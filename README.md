@@ -17,7 +17,7 @@ cp -n .env.example .env
 | --- | --- |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Garage 的 S3 访问密钥；本地环境已生成随机密钥 |
 | `GARAGE_RPC_SECRET` | Garage 节点 RPC 密钥，使用独立的 32 字节随机十六进制字符串 |
-| `MCP_SERVICE_KEY` | 由 MCP 本地管理命令生成，BE 用于内部连接和授权确认的 Key |
+| `MCP_SERVICE_KEY` | BE 和 MCP 共用的服务 Key，至少 32 字符；MCP 启动时自动登记其哈希 |
 | `MODEL_BASE_URL` | 支持 Responses API 和工具调用的模型服务地址，如 `https://agi.tongji.edu.cn/v1`，不含 `/responses` |
 | `MODEL_API_KEY` | 模型 API 密钥 |
 | `MODEL_NAME` | 模型名称 |
@@ -33,22 +33,17 @@ cp -n .env.example .env
 
 未配置 SMTP 时，注册发信接口明确返回“注册邮件服务尚未配置”，不会生成假成功或返回验证码。其他配置沿用 `.env.example` 默认值。修改 `APP_PORT` 时，同步调整 `PUBLIC_ORIGIN`。
 
-先构建 MCP 并在持久化 SQLite 中生成服务 Key：
-
-```bash
-docker compose build mcp
-docker compose run --rm --no-deps mcp -key-create be
-```
-
-将输出的 `key` 写入 `.env` 的 `MCP_SERVICE_KEY`，保存 `id` 以便撤销。MCP 只保存 Key 的 SHA-256 哈希，不能用任意自填的字符串代替已登记的 Key。然后启动：
+在 `.env` 中配置 `MCP_SERVICE_KEY`（可用 `openssl rand -hex 32` 生成），然后启动：
 
 ```bash
 docker compose up --build -d
 ```
 
+Compose 将同一个 Key 传给 BE 和 MCP。MCP 启动时自动在持久化 SQLite 中登记其 SHA-256 哈希，BE 等待 MCP 健康后启动，无需手动执行 `-key-create`。后续 `docker compose up -d` 或重启不会重复插入相同 Key，也不会恢复已撤销或已过期的 Key；此时需在 `.env` 中换用新 Key。修改配置后执行 `docker compose up -d` 使 BE 和 MCP 同时载入新值。
+
 访问 <http://127.0.0.1:8080>，使用学号注册。验证码只发送到服务端生成的 `学号@tongji.edu.cn`，10 分钟有效，60 秒内不得重复发送，最多尝试 5 次，注册成功后立即失效。用户主键 `users.id` 就是学号；重复学号不能注册为第二个账号。
 
-本站密码使用 bcrypt 哈希保存，与同济认证密码独立。登录本站后，在“个人设置 → 账号安全”中提交同济统一身份认证密码，再主动点击“连接教务”；触发教务验证码时直接显示连接失败，不提供图片或验证码提交。按当前需求，同济认证密码明文保存在 `users.campus_password`，接口只返回是否已配置，不回传密码。保存密码不会发送同济请求；只有连接教务和查询工具才访问同济。更新同济密码会断开该学号已有的教务连接。依赖安装和编译均在 Docker 内完成，本地无需安装 Go、Node.js 或前端依赖。
+本站密码使用 bcrypt 哈希保存，与同济认证密码独立。登录本站后，在“个人设置 → 账号安全”中提交同济统一身份认证密码，查询或对话时由后端自动建立和维护教务连接；触发教务验证码时直接显示失败，不提供图片或验证码提交。按当前需求，同济认证密码明文保存在 `users.campus_password`，接口只返回是否已配置，不回传密码。保存密码不会发送同济请求；查询、对话及已授权的外部工具调用会按需建立连接并访问同济。更新同济密码会断开该学号已有的教务连接，下次使用时自动用新密码建立连接。依赖安装和编译均在 Docker 内完成，本地无需安装 Go、Node.js 或前端依赖。
 
 ## 项目结构
 
@@ -83,7 +78,7 @@ BE 的 `api` 处理业务接口，`agent` 运行 Eino，`account` 管理账号�
 
 新环境填写 `S3_ACCESS_KEY`（例如 `GK` 加 32 位随机十六进制字符串）、`S3_SECRET_KEY` 和 `GARAGE_RPC_SECRET`。后两项分别使用 `openssl rand -hex 32` 生成。Garage S3 签名区域固定为 `garage`，BE 通过 `S3_ENDPOINT=garage:3900` 访问。
 
-业务数据保存在 `postgres-data` 数据卷，`DB/init.sql` 仅在数据库首次初始化时执行。本站会话保存在 BE 内存中；教务 Session、密码副本和用户连接令牌哈希由 MCP 在内存管理，连接固定 8 小时有效。内部 API Key、OAuth 客户端及访问令牌哈希存放在 `mcp-auth` 数据卷的 SQLite 中。BE/MCP 重启后需按 [MCP 约定](docs/mcp.md) 重新连接，数据库保存的同济密码不受影响。
+业务数据保存在 `postgres-data` 数据卷，`DB/init.sql` 仅在数据库首次初始化时执行。本站会话保存在 BE 内存中；教务 Session、密码副本和用户连接令牌哈希由 MCP 在内存管理，连接固定 8 小时有效。内部 API Key、OAuth 客户端及访问令牌哈希存放在 `mcp-auth` 数据卷的 SQLite 中。BE/MCP 重启后由 BE 在下次使用时按 [MCP 约定](docs/mcp.md) 自动建立连接，数据库保存的同济密码不受影响。
 
 数据库结构统一维护在 `DB/init.sql`，不再维护单独 migrations；已有数据卷不会自动执行初始化 SQL。本次未自动修改或清空已有业务数据。
 

@@ -2,9 +2,90 @@ package auth
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestImportKeySurvivesRestartWithoutDuplicates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "auth.db")
+	key := strings.Repeat("fictional-configured-key-", 2)
+	var firstID string
+	for startup := 0; startup < 2; startup++ {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ImportKey("be", key); err != nil {
+			s.Close()
+			t.Fatal(err)
+		}
+		var id, hash string
+		var count int
+		if err := s.DB.QueryRow("SELECT count(*) FROM api_keys").Scan(&count); err != nil || count != 1 {
+			t.Fatalf("expected one registered key, got %d: %v", count, err)
+		}
+		if err := s.DB.QueryRow("SELECT id,key_hash FROM api_keys").Scan(&id, &hash); err != nil {
+			t.Fatal(err)
+		}
+		if hash != Hash(key) {
+			t.Fatal("configured key must be stored only as a hash")
+		}
+		if startup == 0 {
+			firstID = id
+		} else if id != firstID {
+			t.Fatal("restart must preserve the existing key record")
+		}
+		if ok, err := s.Service(key); err != nil || !ok {
+			t.Fatalf("configured key was not authorized: %v", err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestImportKeyRejectsInvalidCredentials(t *testing.T) {
+	for _, state := range []string{"short", "revoked", "expired"} {
+		t.Run(state, func(t *testing.T) {
+			s, err := Open(filepath.Join(t.TempDir(), "auth.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			key := "fictional-short-key"
+			wantCount := 0
+			if state != "short" {
+				var expiry *time.Time
+				if state == "expired" {
+					past := time.Now().Add(-time.Hour)
+					expiry = &past
+				}
+				var id string
+				id, key, err = s.CreateKey("fictional-be", expiry)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if state == "revoked" {
+					if err := s.RevokeKey(id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				wantCount = 1
+			}
+			if err := s.ImportKey("be", key); err == nil {
+				t.Fatal("invalid configured key must fail import")
+			}
+			if ok, err := s.Service(key); err != nil || ok {
+				t.Fatalf("invalid key must remain unauthorized: %v", err)
+			}
+			var count int
+			if err := s.DB.QueryRow("SELECT count(*) FROM api_keys").Scan(&count); err != nil || count != wantCount {
+				t.Fatalf("failed import must not insert another key, got %d: %v", count, err)
+			}
+		})
+	}
+}
 
 func TestPersistentKeysAndOAuth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "auth.db")

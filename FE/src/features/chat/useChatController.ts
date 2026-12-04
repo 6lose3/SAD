@@ -230,7 +230,7 @@ export function useChatController({
     const text = question.trim();
     if (!text || busy || request.current) return;
     if (!userId) {
-      toast("请先登录教务账号");
+      toast("请先登录济事通账号");
       return;
     }
     const controller = new AbortController();

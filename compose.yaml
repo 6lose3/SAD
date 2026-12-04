@@ -49,7 +49,7 @@ services:
         HTTPS_PROXY: ${HTTPS_PROXY:-}
     environment:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:8080}
-      MCP_SERVICE_KEY: ${MCP_SERVICE_KEY:-}
+      MCP_SERVICE_KEY: ${MCP_SERVICE_KEY:?Set MCP_SERVICE_KEY in .env}
       MODEL_BASE_URL: ${MODEL_BASE_URL:-}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-}
@@ -71,6 +71,8 @@ services:
         condition: service_healthy
       garage:
         condition: service_healthy
+      mcp:
+        condition: service_healthy
     healthcheck:
       test: [CMD, /server, -healthcheck]
       interval: 10s
@@ -90,6 +92,8 @@ services:
     environment:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:8080}
       MCP_AUTH_DB: /data/auth.db
+      MCP_SERVICE_KEY: ${MCP_SERVICE_KEY:?Set MCP_SERVICE_KEY in .env}
+      BE_URL: http://be:8081
     volumes:
       - mcp-auth:/data
     healthcheck:

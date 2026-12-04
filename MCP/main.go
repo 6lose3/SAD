@@ -58,8 +58,13 @@ func main() {
 		}
 		return
 	}
+	if key := os.Getenv("MCP_SERVICE_KEY"); key != "" {
+		if err := store.ImportKey("be", key); err != nil {
+			log.Fatal(err)
+		}
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	service := server.New(server.Config{PublicOrigin: publicOrigin(), Auth: store}, logger)
+	service := server.New(server.Config{PublicOrigin: publicOrigin(), Auth: store, BackendURL: os.Getenv("BE_URL"), ServiceKey: os.Getenv("MCP_SERVICE_KEY")}, logger)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go service.Cleanup(ctx)

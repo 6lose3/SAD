@@ -19,6 +19,8 @@ import (
 type Config struct {
 	PublicOrigin string
 	Auth         *auth.Store
+	BackendURL   string
+	ServiceKey   string
 }
 type Server struct {
 	config      Config
@@ -101,7 +103,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		token := httpx.Bearer(r)
-		if _, _, err := s.authorize(token); err != nil {
+		if _, _, _, err := s.authorize(token); err != nil {
 			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.config.PublicOrigin+`/.well-known/oauth-protected-resource"`)
 			s.fail(w, r, err)
 			return
@@ -111,22 +113,22 @@ func (s *Server) Handler() http.Handler {
 	}))
 	return httpx.Boundary(s.logger, mux)
 }
-func (s *Server) authorize(token string) (*campus.Record, string, error) {
+func (s *Server) authorize(token string) (*campus.Record, string, string, error) {
 	if token == "" {
-		return nil, "", httpx.NewFault(401, "UNAUTHENTICATED", "请提供 MCP 授权令牌")
+		return nil, "", "", httpx.NewFault(401, "UNAUTHENTICATED", "请提供 MCP 授权令牌")
 	}
 	if r := s.connections.Token(token); r != nil {
-		return r, "*", nil
+		return r, r.UserID, "*", nil
 	}
 	g, err := s.config.Auth.Authorize(token, s.config.PublicOrigin+"/mcp")
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	// OAuth remains valid independently of the current campus connection.
-	return s.connections.User(g.UserID), g.Scope, nil
+	return s.connections.User(g.UserID), g.UserID, g.Scope, nil
 }
-func (s *Server) authorizedRecord(token, name string) (*campus.Record, error) {
-	record, scope, err := s.authorize(token)
+func (s *Server) authorizedRecord(ctx context.Context, token, name string) (*campus.Record, error) {
+	record, userID, scope, err := s.authorize(token)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +136,13 @@ func (s *Server) authorizedRecord(token, name string) (*campus.Record, error) {
 		return nil, httpx.NewFault(403, "INSUFFICIENT_SCOPE", "未授权该校园工具")
 	}
 	if record == nil {
-		return nil, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "请通过平台重新连接教务")
+		if err := s.ensureConnection(ctx, userID); err != nil {
+			return nil, err
+		}
+		record = s.connections.User(userID)
+		if record == nil {
+			return nil, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "后端未能建立教务连接")
+		}
 	}
 	return record, nil
 }
@@ -142,7 +150,7 @@ func (s *Server) query(ctx context.Context, token, name string, args campus.Argu
 	if err := campus.Validate(name, args); err != nil {
 		return httpx.NewFault(400, "INVALID_ARGUMENTS", err.Error())
 	}
-	record, err := s.authorizedRecord(token, name)
+	record, err := s.authorizedRecord(ctx, token, name)
 	if err != nil {
 		return err
 	}

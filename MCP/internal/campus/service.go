@@ -28,13 +28,13 @@ func (s *Service) Login(ctx context.Context, studentID, password string) (*tongj
 		if errors.Is(err, tongji.ErrCaptchaRequired) {
 			return nil, httpx.NewFault(409, "CAPTCHA_REQUIRED", "同济认证触发验证码，连接失败")
 		}
-		return nil, httpx.NewFault(502, "LOGIN_UNAVAILABLE", "无法初始化统一认证，请重新连接")
+		return nil, httpx.NewFault(502, "LOGIN_UNAVAILABLE", "无法初始化统一认证")
 	}
 	if _, err = flow.Submit(ctx, password); err != nil {
 		if errors.Is(err, tongji.ErrCaptchaRequired) {
 			return nil, httpx.NewFault(409, "CAPTCHA_REQUIRED", "同济认证触发验证码，连接失败")
 		}
-		return nil, httpx.NewFault(502, "LOGIN_FAILED", "统一认证失败，请检查账号密码后重新连接")
+		return nil, httpx.NewFault(502, "LOGIN_FAILED", "统一认证失败，请检查设置中的同济认证密码")
 	}
 	if client.Session.UID != studentID {
 		return nil, httpx.NewFault(502, "CAMPUS_IDENTITY_MISMATCH", "教务返回的学号与授权账号不一致")

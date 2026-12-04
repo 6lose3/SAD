@@ -77,7 +77,7 @@ func (s *Server) Handler() http.Handler {
 	register("/api/auth/register-code", "POST", s.registerCode)
 	register("/api/auth/register", "POST", s.register)
 	mux.HandleFunc("/api/campus/credentials", s.campusCredentials)
-	register("/api/campus/connect", "POST", s.campusConnect)
+	register("/internal/campus/ensure", "POST", s.ensureCampus)
 	register("/api/oauth/request", "GET", s.oauthRequest)
 	register("/api/oauth/authorize", "POST", s.oauthAuthorize)
 	register("/api/auth/logout", "POST", s.logout)
@@ -171,7 +171,7 @@ func (s *Server) query(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.NewFault(400, "INVALID_ARGUMENTS", err.Error()))
 		return
 	}
-	token, err := s.campusToken(user.Identity.ID)
+	token, err := s.campusToken(r.Context(), user.Identity.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

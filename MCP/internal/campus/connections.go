@@ -131,7 +131,7 @@ func (s *Connections) Execute(ctx context.Context, r *Record, name string, args 
 		r.password = ""
 		r.client = nil
 		r.mu.Unlock()
-		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请重新连接")
+		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请再次发起请求")
 	}
 	client, password := r.client, r.password
 	r.mu.Unlock()
@@ -147,7 +147,7 @@ func (s *Connections) Execute(ctx context.Context, r *Record, name string, args 
 		r.mu.Lock()
 		if r.revoked || !time.Now().Before(r.ExpiresAt) {
 			r.mu.Unlock()
-			return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请重新连接")
+			return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请再次发起请求")
 		}
 		r.client = client
 		r.mu.Unlock()
@@ -158,11 +158,11 @@ func (s *Connections) Execute(ctx context.Context, r *Record, name string, args 
 	if r.revoked || !time.Now().Before(r.ExpiresAt) {
 		r.password = ""
 		r.client = nil
-		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请重新连接")
+		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请再次发起请求")
 	}
 	if errors.Is(err, tongji.ErrSessionExpired) {
 		r.client = nil
-		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_SESSION_EXPIRED", "教务会话已失效，请重新连接；本次查询未重试")
+		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_SESSION_EXPIRED", "教务会话已失效；本次查询未重试，下次查询将自动建立会话")
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -184,7 +184,7 @@ func (r *Record) ExecuteService(ctx context.Context, source string, run func(con
 	studentID, password := r.StudentID, r.password
 	r.mu.Unlock()
 	if !active {
-		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请重新连接")
+		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请再次发起请求")
 	}
 	data, err := run(ctx, studentID, password)
 	if err != nil {

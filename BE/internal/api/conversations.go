@@ -220,7 +220,7 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	grant, err := s.campusToken(user.Identity.ID)
+	grant, err := s.campusToken(ctx, user.Identity.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

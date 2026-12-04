@@ -48,6 +48,10 @@ type fakeCampus struct {
 	studentID    string
 	password     string
 	needsCaptcha bool
+	connections  map[string]campus.Connection
+	queries      int
+	queryErr     error
+	statusErr    error
 }
 
 func (c *fakeCampus) Connect(_ context.Context, id, password string) (campus.Connection, error) {
@@ -57,17 +61,23 @@ func (c *fakeCampus) Connect(_ context.Context, id, password string) (campus.Con
 	if c.needsCaptcha {
 		return campus.Connection{}, httpx.NewFault(409, "CAPTCHA_REQUIRED", "fictional captcha required")
 	}
-	return campus.Connection{Token: "fictional-connection-token", Connected: true, ExpiresAt: time.Now().Add(time.Hour)}, nil
+	connection := campus.Connection{Token: "fictional-connection-token", Connected: true, ExpiresAt: time.Now().Add(time.Hour)}
+	c.connections[id] = connection
+	return connection, nil
 }
-func (c *fakeCampus) Status(context.Context, string) (campus.Connection, error) {
-	return campus.Connection{Connected: !c.needsCaptcha, ExpiresAt: time.Now().Add(time.Hour)}, nil
+func (c *fakeCampus) Status(_ context.Context, id string) (campus.Connection, error) {
+	return c.connections[id], c.statusErr
 }
-func (c *fakeCampus) Disconnect(context.Context, string) error { return nil }
+func (c *fakeCampus) Disconnect(_ context.Context, id string) error {
+	delete(c.connections, id)
+	return nil
+}
 func (c *fakeCampus) Call(context.Context, string, string, string, any, any) error {
 	return errors.New("unexpected fake MCP management request")
 }
 func (c *fakeCampus) Query(context.Context, string, string, campus.Arguments) (any, error) {
-	return map[string]string{"source": "fictional-campus"}, nil
+	c.queries++
+	return map[string]string{"source": "fictional-campus"}, c.queryErr
 }
 
 type fixture struct {
@@ -93,7 +103,7 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	mail := &fakeMail{codes: make(map[string]string)}
-	campus := &fakeCampus{needsCaptcha: true}
+	campus := &fakeCampus{needsCaptcha: true, connections: make(map[string]campus.Connection)}
 	server := New(Config{PublicOrigin: "http://site.test", ServiceKey: "fictional-service-key"}, nil, store.NewWorkspaces(db), store.NewConversations(db), account.New(db, mail), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	server.campus = campus
 	return &fixture{db, server, mail, campus, server.Handler()}
@@ -169,7 +179,7 @@ func TestAccountLifecycle(t *testing.T) {
 	wantStatus(t, f.request("POST", "/api/auth/register-code", map[string]string{"studentId": testID}), 409)
 	wantStatus(t, f.request("POST", "/api/auth/register", map[string]string{"studentId": testID, "password": sitePassword, "code": f.mail.codes[account.Email(testID)]}), 400)
 	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, cookie), 409)
-	wantStatus(t, f.request("POST", "/api/campus/connect", map[string]any{}, cookie), 409)
+	wantStatus(t, f.request("POST", "/api/campus/connect", map[string]any{}, cookie), 404)
 
 	rr = f.request("GET", "/api/workspace", nil, cookie)
 	wantStatus(t, rr, 200)
@@ -211,7 +221,7 @@ func TestAccountLifecycle(t *testing.T) {
 	if f.campus.begins != 0 {
 		t.Fatal("site login must not contact campus")
 	}
-	rr = f.request("POST", "/api/campus/connect", map[string]any{}, cookie)
+	rr = f.request("POST", "/api/tools/tongji_grades", map[string]any{}, cookie)
 	wantStatus(t, rr, 409)
 	if !strings.Contains(rr.Body.String(), "CAPTCHA_REQUIRED") {
 		t.Fatal("captcha must directly fail")
@@ -220,17 +230,23 @@ func TestAccountLifecycle(t *testing.T) {
 		t.Fatal("captcha continuation must be removed")
 	}
 	f.campus.needsCaptcha = false
-	wantStatus(t, f.request("POST", "/api/campus/connect", map[string]any{}, cookie), 200)
+	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, cookie), 200)
 	if f.campus.password != campusPassword {
 		t.Fatal("campus connection must use stored campus password")
 	}
 	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, cookie), 200)
+	if f.campus.begins != 2 {
+		t.Fatal("successful queries must reuse the connection after one captcha failure and one successful login")
+	}
 	// Updating credentials invalidates all browser sessions' campus connections.
 	f.campus.needsCaptcha = false
-	wantStatus(t, f.request("POST", "/api/campus/connect", map[string]any{}, secondCookie), 200)
+	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, secondCookie), 200)
 	wantStatus(t, f.request("PUT", "/api/campus/credentials", map[string]string{"password": "fictional-new-campus-password"}, cookie), 200)
-	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, cookie), 409)
-	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, secondCookie), 409)
+	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, cookie), 200)
+	wantStatus(t, f.request("POST", "/api/tools/tongji_grades", map[string]any{}, secondCookie), 200)
+	if f.campus.begins != 3 || f.campus.password != "fictional-new-campus-password" {
+		t.Fatal("updated credentials must be picked up automatically and shared by the user's browser sessions")
+	}
 	wantStatus(t, f.request("POST", "/api/auth/logout", map[string]any{}, cookie), 200)
 	wantStatus(t, f.request("GET", "/api/workspace", nil, cookie), 401)
 	wantStatus(t, f.request("GET", "/api/workspace", nil, secondCookie), 200)

@@ -53,7 +53,7 @@ func defineServiceTool[In any](name, description, source string, writes bool, ru
 		}
 		mcp.AddTool(protocol, &mcp.Tool{Name: name, Description: description, Annotations: annotations},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-				record, err := s.authorizedRecord(token, name)
+				record, err := s.authorizedRecord(ctx, token, name)
 				if err != nil {
 					return serviceToolFault(err, false)
 				}

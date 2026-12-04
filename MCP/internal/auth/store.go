@@ -45,6 +45,27 @@ func (s *Store) CreateKey(name string, expires *time.Time) (id, key string, err 
 	_, err = s.DB.Exec("INSERT INTO api_keys(id,name,key_hash,created_at,expires_at) VALUES(?,?,?,?,?)", id, name, Hash(key), time.Now().Unix(), expiry)
 	return
 }
+
+// ImportKey registers a configured key once, preserving existing expiry and revocation.
+func (s *Store) ImportKey(name, key string) error {
+	if len(key) < 32 {
+		return errors.New("MCP_SERVICE_KEY 至少需要 32 个字符")
+	}
+	_, err := s.DB.Exec(`INSERT INTO api_keys(id,name,key_hash,created_at) VALUES(?,?,?,?)
+ ON CONFLICT(key_hash) DO NOTHING`, httpx.Token()[:16], name, Hash(key), time.Now().Unix())
+	if err != nil {
+		return err
+	}
+	ok, err := s.Service(key)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("MCP_SERVICE_KEY 已撤销或已过期，请配置新的服务 Key")
+	}
+	return nil
+}
+
 func (s *Store) RevokeKey(id string) error {
 	res, err := s.DB.Exec("UPDATE api_keys SET revoked_at=? WHERE id=? AND revoked_at IS NULL", time.Now().Unix(), id)
 	if err != nil {

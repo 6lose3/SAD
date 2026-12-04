@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../shared/api/errors";
 import {
-  connectCampus,
   getCampusStatus,
   saveCampusPassword,
   type CampusStatus,
@@ -35,33 +34,10 @@ export default function CampusSettings() {
     try {
       setStatus(await saveCampusPassword(password));
       setPassword("");
-      setMessage("同济认证密码已保存，请点击连接教务。");
+      setMessage("同济认证密码已保存，查询时将自动连接。");
     } catch (reason) {
       setError(
         reason instanceof ApiError ? reason.fault.message : "密码保存失败。",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function connect(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      const result = await connectCampus();
-      setStatus((current) => ({
-        ...current!,
-        connected: result.connected,
-        expiresAt: result.expiresAt,
-      }));
-      setMessage("教务已连接，可以查询课程与成绩。");
-    } catch (reason) {
-      setError(
-        reason instanceof ApiError
-          ? reason.fault.message
-          : "连接教务失败，请重新连接。",
       );
     } finally {
       setBusy(false);
@@ -71,17 +47,13 @@ export default function CampusSettings() {
     <section className="campus-settings" aria-labelledby="campus-title">
       <h4 id="campus-title">同济统一身份认证</h4>
       <p className="muted">
-        用于查询教务信息，与本站登录密码分别管理。更新密码后需要重新连接；触发验证码时连接会失败。
+        用于查询教务信息，与本站登录密码分别管理。保存后，系统会在查询时自动连接；认证失败会在查询时提示。
       </p>
       {status && (
         <>
           <p className="muted">
             学号：{status.studentId} ·{" "}
-            {status.connected
-              ? "教务已连接"
-              : status.configured
-                ? "密码已保存，教务未连接"
-                : "尚未设置同济认证密码"}
+            {status.configured ? "同济认证密码已保存" : "尚未设置同济认证密码"}
           </p>
           <form onSubmit={(event) => void save(event)}>
             <label className="field">
@@ -103,21 +75,6 @@ export default function CampusSettings() {
             </label>
             <button className="button" disabled={busy}>
               保存同济认证密码
-            </button>
-          </form>
-          <form
-            className="campus-connect"
-            onSubmit={(event) => void connect(event)}
-          >
-            <button
-              className="button primary"
-              disabled={busy || !status.configured}
-            >
-              {busy
-                ? "处理中…"
-                : status.connected
-                  ? "重新连接教务"
-                  : "连接教务"}
             </button>
           </form>
         </>
