@@ -9,9 +9,18 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"sad/mcp/internal/httpx"
 )
 
 const BaseURL = "https://canvas.tongji.edu.cn"
+
+func SessionClient(client *http.Client) *http.Client {
+	return httpx.SessionClient(client, func(u *url.URL) bool {
+		return u.Hostname() == "iam.tongji.edu.cn" ||
+			u.Hostname() == "canvas.tongji.edu.cn" && (u.Path == "/login" || strings.HasPrefix(u.Path, "/login/"))
+	})
+}
 
 type Item struct {
 	ContextName   string `json:"context_name"`
@@ -51,6 +60,10 @@ func FetchTodos(ctx context.Context, client *http.Client, now time.Time) ([]Item
 		resp, err := client.Do(req)
 		if err != nil {
 			return nil, err
+		}
+		if resp.StatusCode == http.StatusUnauthorized {
+			resp.Body.Close()
+			return nil, httpx.ErrSessionExpired
 		}
 		if resp.Request.URL.Hostname() != "canvas.tongji.edu.cn" || resp.StatusCode != http.StatusOK {
 			resp.Body.Close()

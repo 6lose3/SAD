@@ -3,11 +3,14 @@ package campus
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
 	"time"
 
 	"sad/mcp/internal/auth"
+	"sad/mcp/internal/coremail"
 	"sad/mcp/internal/httpx"
+	"sad/mcp/internal/library"
 	"sad/mcp/internal/tongji"
 )
 
@@ -19,6 +22,9 @@ type Record struct {
 	mu                          sync.Mutex
 	UserID, StudentID, password string
 	client                      *tongji.Client
+	canvasClient                *http.Client
+	mailClient                  *coremail.Client
+	libraryClient               *library.Client
 	ExpiresAt                   time.Time
 	revoked                     bool
 	gate                        chan struct{}
@@ -64,14 +70,20 @@ func (s *Connections) removeUser(user string) {
 	if r != nil {
 		r.mu.Lock()
 		r.revoked = true
-		r.password = ""
-		r.client = nil
+		r.clearCredentials()
 		r.mu.Unlock()
 		delete(s.tokens, h)
 	}
 	delete(s.users, user)
 }
 func (s *Connections) Revoke(user string) { s.mu.Lock(); defer s.mu.Unlock(); s.removeUser(user) }
+func (r *Record) clearCredentials() {
+	r.password = ""
+	r.client = nil
+	r.canvasClient = nil
+	r.mailClient = nil
+	r.libraryClient = nil
+}
 func (s *Connections) find(h string) *Record {
 	r := s.tokens[h]
 	if r == nil {
@@ -128,8 +140,7 @@ func (s *Connections) Execute(ctx context.Context, r *Record, name string, args 
 	defer func() { <-r.gate }()
 	r.mu.Lock()
 	if r.revoked || !time.Now().Before(r.ExpiresAt) {
-		r.password = ""
-		r.client = nil
+		r.clearCredentials()
 		r.mu.Unlock()
 		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请再次发起请求")
 	}
@@ -156,8 +167,7 @@ func (s *Connections) Execute(ctx context.Context, r *Record, name string, args 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.revoked || !time.Now().Before(r.ExpiresAt) {
-		r.password = ""
-		r.client = nil
+		r.clearCredentials()
 		return httpx.Result{}, httpx.NewFault(409, "CAMPUS_NOT_CONNECTED", "教务连接已失效，请再次发起请求")
 	}
 	if errors.Is(err, tongji.ErrSessionExpired) {

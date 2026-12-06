@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"sad/mcp/internal/campus"
 	"sad/mcp/internal/httpx"
-	"sad/mcp/internal/iam"
 	"sad/mcp/internal/library"
 )
 
@@ -68,18 +68,13 @@ func (c serviceClients) libraryTools() []serviceTool {
 }
 
 func libraryTool[In any](c serviceClients, name, description string, writes bool, prepare func(*In) error, run func(context.Context, *library.Client, In) (any, error)) serviceTool {
-	return defineServiceTool(name, description, librarySource, writes, func(ctx context.Context, studentID, password string, in In) (any, error) {
+	return defineServiceTool(name, description, writes, func(ctx context.Context, record *campus.Record, in In) (httpx.Result, error) {
 		if err := prepare(&in); err != nil {
-			return nil, err
+			return httpx.Result{}, err
 		}
-		client, err := library.Login(ctx, c.session(30*time.Second), studentID, password)
-		if err != nil {
-			if errors.Is(err, iam.ErrCaptcha) {
-				return nil, err
-			}
-			return nil, httpx.NewFault(502, "LIBRARY_LOGIN_FAILED", "图书馆登录失败")
-		}
-		return run(ctx, client, in)
+		return record.ExecuteLibrary(ctx, c.sessionFactory(30*time.Second), func(ctx context.Context, client *library.Client) (any, error) {
+			return run(ctx, client, in)
+		})
 	})
 }
 

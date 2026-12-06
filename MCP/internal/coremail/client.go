@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"sad/mcp/internal/httpx"
 )
 
 const (
@@ -70,6 +72,10 @@ func Login(ctx context.Context, client *http.Client, base, studentID, password s
 	if c.sid == "" {
 		return nil, fmt.Errorf("Coremail 登录未返回会话，请检查邮箱账号、密码或网页登录验证")
 	}
+	loginHost := finalURL.Hostname()
+	c.http = httpx.SessionClient(client, func(u *url.URL) bool {
+		return u.Hostname() == loginHost && (u.Path == "/coremail/" || u.Path == "/coremail/index.jsp")
+	})
 	return c, nil
 }
 
@@ -96,6 +102,9 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 		return nil, nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, nil, httpx.ErrSessionExpired
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, nil, fmt.Errorf("%s %s: HTTP %d", method, path, resp.StatusCode)
 	}
@@ -114,6 +123,9 @@ func (c *Client) post(ctx context.Context, path string, query url.Values, conten
 	}
 	if err := json.Unmarshal(data, &status); err != nil {
 		return fmt.Errorf("%s: 解析 Coremail 响应: %w", path, err)
+	}
+	if status.Code == "FA_INVALID_SESSION" || status.Code == "FA_SESSION_EXPIRED" {
+		return httpx.ErrSessionExpired
 	}
 	if status.Code != "S_OK" {
 		return fmt.Errorf("%s: Coremail 返回 %q", path, status.Code)

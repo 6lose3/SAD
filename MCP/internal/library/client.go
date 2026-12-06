@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"sad/mcp/internal/httpx"
 	"sad/mcp/internal/iam"
 )
 
@@ -51,6 +52,10 @@ func Login(ctx context.Context, client *http.Client, studentID, password string)
 	}
 	c.token = response.Member.Token
 	c.mobile = response.Member.Mobile
+	c.http = httpx.SessionClient(client, func(u *url.URL) bool {
+		return u.Hostname() == "iam.tongji.edu.cn" ||
+			u.Hostname() == "space.tongji.edu.cn" && u.Path == "/api/Oauth3/login"
+	})
 	return c, nil
 }
 
@@ -140,6 +145,13 @@ func (c *Client) post(ctx context.Context, path string, body map[string]any, suc
 		return fmt.Errorf("%s: missing response code", path)
 	}
 	if *response.Code != successCode {
+		switch strings.TrimSpace(response.Msg) {
+		case "未登录", "请先登录", "登录已失效", "登录已过期":
+			return httpx.ErrSessionExpired
+		}
+		if *response.Code == http.StatusUnauthorized {
+			return httpx.ErrSessionExpired
+		}
 		return fmt.Errorf("%s (code %d): %s", path, *response.Code, response.Msg)
 	}
 	if result != nil {
@@ -177,6 +189,9 @@ func (c *Client) request(ctx context.Context, path string, body map[string]any, 
 		return err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusUnauthorized {
+		return httpx.ErrSessionExpired
+	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: HTTP %d", path, res.StatusCode)
 	}
