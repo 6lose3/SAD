@@ -23,7 +23,10 @@ const iamURL = "https://iam.tongji.edu.cn"
 // The same public key and PKCS#1 v1.5 encryption used by MCP/internal/tongji/password.go.
 const passwordPublicKey = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC9t16RqQWUE/J1IyOfoNHc4r/h6RPnXcWTJ4IbhQVUsEqMMm65F0hiytAgozXmVw68yPJywbpblDrx9zl1wdRcdHCoUvmPdr9/oCQtpQyVc7BXZIN6wJlD6MTeMeni+N0toNPxfXjiAawjNHGZZuT8wQpNEMwsVyJ/lonXaVdGZwIDAQAB"
 
-var ErrCaptcha = errors.New("IAM requires a picture captcha; stop and log in manually")
+var (
+	ErrCaptcha       = errors.New("IAM requires a picture captcha; stop and log in manually")
+	ErrLoginRejected = errors.New("IAM rejected the login")
+)
 
 type loginForm struct {
 	page   *url.URL
@@ -34,12 +37,40 @@ type loginForm struct {
 // Login follows the service's entry URL through IAM, then returns to that service.
 // The caller retains the same HTTP client and cookie jar for subsequent requests.
 func Login(ctx context.Context, client *http.Client, entryURL, studentID, password string) error {
-	_, err := LoginURL(ctx, client, entryURL, studentID, password)
+	_, err := loginURL(ctx, client, entryURL, studentID, password)
 	return err
 }
 
-// LoginURL returns the final service URL, including its fragment.
-func LoginURL(ctx context.Context, client *http.Client, entryURL, studentID, password string) (*url.URL, error) {
+// LoginRedirect returns the service callback without loading its browser page.
+func LoginRedirect(ctx context.Context, client *http.Client, entryURL, studentID, password string, isCallback func(*url.URL) bool) (*url.URL, error) {
+	loginClient := *client
+	stop := errors.New("reached SSO callback")
+	var callback *url.URL
+	loginClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if client.CheckRedirect != nil {
+			if err := client.CheckRedirect(req, via); err != nil {
+				return err
+			}
+		} else if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if isCallback(req.URL) {
+			callback = req.URL
+			return stop
+		}
+		return nil
+	}
+	_, err := loginURL(ctx, &loginClient, entryURL, studentID, password)
+	if errors.Is(err, stop) {
+		return callback, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, errors.New("SSO did not return the expected service callback")
+}
+
+func loginURL(ctx context.Context, client *http.Client, entryURL, studentID, password string) (*url.URL, error) {
 	entry, err := url.Parse(entryURL)
 	if err != nil {
 		return nil, err
@@ -104,8 +135,11 @@ func LoginURL(ctx context.Context, client *http.Client, entryURL, studentID, pas
 	if strings.Contains(strings.ToLower(result.View), "captcha") || strings.Contains(strings.ToLower(result.View), "kaptcha") || strings.Contains(result.AuthnErrorTip, "验证码") {
 		return nil, ErrCaptcha
 	}
+	if result.LoginFailed == "true" {
+		return nil, ErrLoginRejected
+	}
 	if result.LoginFailed != "false" {
-		return nil, fmt.Errorf("IAM login failed: %s", result.AuthnErrorTip)
+		return nil, errors.New("IAM did not confirm the login")
 	}
 
 	// The AJAX password check alone does not complete SSO. Submit the original

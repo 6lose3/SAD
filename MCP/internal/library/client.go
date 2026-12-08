@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"sad/mcp/internal/httpx"
@@ -14,49 +16,98 @@ import (
 )
 
 const (
-	baseURL           = "https://space.tongji.edu.cn"
+	baseURL           = "https://" + Host
 	seminarCategoryID = "2"
+	JiadingBuildingID = "1"
+	jiadingFloorID    = "37"
+	jiadingRoomPrefix = "嘉定校区图书馆-二楼-"
 )
 
 type Client struct {
-	http   *http.Client
-	token  string
-	mobile string
+	http     *http.Client
+	token    string
+	memberID string
+	mobile   string
 }
 
 func Login(ctx context.Context, client *http.Client, studentID, password string) (*Client, error) {
-	page, err := iam.LoginURL(ctx, client, baseURL+"/api/Oauth3/login", studentID, password)
+	if client.Transport == nil {
+		transport, err := defaultLibraryTransport()
+		if err != nil {
+			return nil, loginFault("无法初始化图书馆 TLS 证书")
+		}
+		session := *client
+		session.Transport = transport
+		client = &session
+	}
+	if err := openLibrary(ctx, client); err != nil {
+		return nil, loginFault("无法打开图书馆空间预约入口")
+	}
+	page, err := iam.LoginRedirect(ctx, client, baseURL+"/api/Oauth3/login", studentID, password, func(u *url.URL) bool {
+		route, _, _ := strings.Cut(u.EscapedFragment(), "?")
+		return u.Scheme == "https" && u.Host == Host && u.Path == "/h5/" && route == "/cas"
+	})
 	if err != nil {
-		return nil, err
+		switch {
+		case errors.Is(err, iam.ErrCaptcha):
+			return nil, err
+		case errors.Is(err, iam.ErrLoginRejected):
+			return nil, loginFault("同济统一认证拒绝了登录，请检查已保存的校园账号和密码")
+		default:
+			return nil, loginFault("图书馆统一认证未完成，未取得 CAS 回跳")
+		}
 	}
 	_, query, _ := strings.Cut(page.EscapedFragment(), "?")
 	params, err := url.ParseQuery(query)
-	if err != nil || params.Get("cas") == "" {
-		return nil, fmt.Errorf("library SSO returned without a CAS ticket")
+	ticket := params.Get("cas")
+	if err != nil || ticket == "" {
+		return nil, loginFault("图书馆 CAS 回跳未包含有效票据")
 	}
 
 	c := &Client{http: client}
 	var response struct {
 		Code   int
-		Msg    string
 		Member struct {
+			ID     string
 			Token  string
 			Mobile string
 		}
 	}
-	if err := c.request(ctx, "/api/cas/user", map[string]any{"cas": params.Get("cas")}, &response); err != nil {
-		return nil, err
+	if err := c.request(ctx, "/api/cas/user", map[string]any{"cas": ticket}, &response); err != nil {
+		return nil, loginFault("图书馆 CAS 票据兑换请求失败")
 	}
-	if response.Code != 1 || response.Member.Token == "" {
-		return nil, fmt.Errorf("library CAS login (code %d): %s", response.Code, response.Msg)
+	if response.Code != 1 || response.Member.Token == "" || response.Member.ID == "" {
+		return nil, loginFault("图书馆 CAS 票据兑换未返回登录会话")
 	}
 	c.token = response.Member.Token
+	c.memberID = response.Member.ID
 	c.mobile = response.Member.Mobile
 	c.http = httpx.SessionClient(client, func(u *url.URL) bool {
 		return u.Hostname() == "iam.tongji.edu.cn" ||
-			u.Hostname() == "space.tongji.edu.cn" && u.Path == "/api/Oauth3/login"
+			u.Hostname() == Host && u.Path == "/api/Oauth3/login"
 	})
 	return c, nil
+}
+
+func openLibrary(ctx context.Context, client *http.Client) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0")
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Request.URL.Host != req.URL.Host || res.Request.URL.Path != "/h5/" {
+		return errors.New("library entry did not open the H5 page")
+	}
+	return nil
+}
+
+func loginFault(message string) *httpx.Fault {
+	return httpx.NewFault(http.StatusBadGateway, "LIBRARY_LOGIN_FAILED", message)
 }
 
 type Room struct {
@@ -96,40 +147,27 @@ func (c *Client) ListRooms(ctx context.Context, day string, people int) ([]Room,
 	err := c.post(ctx, "/reserve/index/quickSelect", map[string]any{
 		"id": seminarCategoryID, "date": day, "members": people,
 	}, 0, &data)
+	data.Rooms = slices.DeleteFunc(data.Rooms, func(room Room) bool {
+		return !isJiadingRoom(room.BuildingID, room.FloorID)
+	})
 	return data.Rooms, err
 }
 
 func (c *Client) GetRoomDetails(ctx context.Context, roomID string) (RoomDetails, error) {
 	var data RoomDetails
-	err := c.post(ctx, "/reserve/index/detail", map[string]any{
+	if err := c.post(ctx, "/reserve/index/detail", map[string]any{
 		"areaId": roomID, "id": seminarCategoryID,
-	}, 0, &data)
-	return data, err
+	}, 0, &data); err != nil {
+		return RoomDetails{}, err
+	}
+	if !isJiadingRoom(data.BuildingID, data.FloorID) {
+		return RoomDetails{}, BookingRestriction("目前仅支持同济大学嘉定图书馆二楼研习室")
+	}
+	return data, nil
 }
 
-type Reservation struct {
-	ID       string `json:"id"`
-	Room     string `json:"nameMerge"`
-	Day      string `json:"day"`
-	Start    string `json:"start"`
-	End      string `json:"end"`
-	Title    string `json:"title"`
-	Status   string `json:"statusname"`
-	SignedAt string `json:"signInTime"`
-}
-
-type ReservationPage struct {
-	Total int           `json:"total"`
-	Limit int           `json:"per_page"`
-	Page  int           `json:"current_page"`
-	Pages int           `json:"last_page"`
-	Items []Reservation `json:"data"`
-}
-
-func (c *Client) ListMyReservations(ctx context.Context, page, limit int) (ReservationPage, error) {
-	var data ReservationPage
-	err := c.post(ctx, "/api/Member/seminar", map[string]any{"page": page, "limit": limit}, 1, &data)
-	return data, err
+func isJiadingRoom(buildingID, floorID string) bool {
+	return buildingID == JiadingBuildingID && floorID == jiadingFloorID
 }
 
 func (c *Client) post(ctx context.Context, path string, body map[string]any, successCode int, result any) error {

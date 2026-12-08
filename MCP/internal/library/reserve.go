@@ -43,7 +43,7 @@ func (c *Client) ReserveRoom(ctx context.Context, booking Booking) error {
 	if err != nil {
 		return err
 	}
-	availability, err := c.GetRoomAvailability(ctx, booking.RoomID, room.BuildingID, booking.Day)
+	availability, err := c.getRoomAvailability(ctx, booking.RoomID, booking.Day)
 	if err != nil {
 		return err
 	}

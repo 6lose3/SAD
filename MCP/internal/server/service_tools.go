@@ -24,6 +24,14 @@ type serviceTool struct {
 	register func(*Server, *mcp.Server, string)
 }
 
+type serviceAction int
+
+const (
+	serviceRead serviceAction = iota
+	serviceWrite
+	serviceDestructive
+)
+
 func (s *Server) toolScopes(includeWrites bool) []string {
 	scopes := make([]string, 0, len(campus.Tools)+len(s.services))
 	for _, tool := range campus.Tools {
@@ -37,11 +45,13 @@ func (s *Server) toolScopes(includeWrites bool) []string {
 	return scopes
 }
 
-func defineServiceTool[In any](name, description string, writes bool, run func(context.Context, *campus.Record, In) (httpx.Result, error)) serviceTool {
+func defineServiceTool[In any](name, description string, action serviceAction, run func(context.Context, *campus.Record, In) (httpx.Result, error)) serviceTool {
+	writes := action != serviceRead
 	return serviceTool{name: name, writes: writes, register: func(s *Server, protocol *mcp.Server, token string) {
 		annotations := &mcp.ToolAnnotations{ReadOnlyHint: !writes, IdempotentHint: !writes}
 		if writes {
-			annotations.DestructiveHint = new(bool)
+			destructive := action == serviceDestructive
+			annotations.DestructiveHint = &destructive
 		}
 		mcp.AddTool(protocol, &mcp.Tool{Name: name, Description: description, Annotations: annotations},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
@@ -90,11 +100,11 @@ func (c serviceClients) sessionFactory(timeout time.Duration) func() *http.Clien
 func newServiceTools(transport http.RoundTripper) []serviceTool {
 	clients := serviceClients{transport: transport}
 	tools := []serviceTool{
-		defineServiceTool("tongji_canvas_todos", "查询当前用户从今天起未提交、未免除的 Canvas 作业和测验，包含截止时间及链接。", false, clients.canvasTodos),
-		defineServiceTool("tongji_news_before", "从最新同济要闻向前查到 before 指定日期，包含当天。", false, clients.newsBefore),
-		defineServiceTool("tongji_mail_unread", "查询当前用户的同济邮箱收件箱未读邮件和摘要。", false, clients.mailUnread),
-		defineServiceTool("tongji_mail_before", "从最新收件往前查到 before 指定的收到时间，包含该时刻。", false, clients.mailBefore),
-		defineServiceTool("tongji_mail_send", "使用当前用户的同济邮箱实际发送一封纯文本邮件，返回投递结果。", true, clients.mailSend),
+		defineServiceTool("tongji_canvas_todos", "查询当前用户从今天起未提交、未免除的 Canvas 作业和测验，包含截止时间及链接。", serviceRead, clients.canvasTodos),
+		defineServiceTool("tongji_news_before", "从最新同济要闻向前查到 before 指定日期，包含当天。", serviceRead, clients.newsBefore),
+		defineServiceTool("tongji_mail_unread", "查询当前用户的同济邮箱收件箱未读邮件和摘要。", serviceRead, clients.mailUnread),
+		defineServiceTool("tongji_mail_before", "从最新收件往前查到 before 指定的收到时间，包含该时刻。", serviceRead, clients.mailBefore),
+		defineServiceTool("tongji_mail_send", "使用当前用户的同济邮箱实际发送一封纯文本邮件，返回投递结果。", serviceWrite, clients.mailSend),
 	}
 	return append(tools, clients.libraryTools()...)
 }

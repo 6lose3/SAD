@@ -34,7 +34,14 @@ type occupiedSlot struct {
 	EndTime   int64
 }
 
-func (c *Client) GetRoomAvailability(ctx context.Context, roomID, buildingID, day string) (Availability, error) {
+func (c *Client) GetRoomAvailability(ctx context.Context, roomID, day string) (Availability, error) {
+	if _, err := c.GetRoomDetails(ctx, roomID); err != nil {
+		return Availability{}, err
+	}
+	return c.getRoomAvailability(ctx, roomID, day)
+}
+
+func (c *Client) getRoomAvailability(ctx context.Context, roomID, day string) (Availability, error) {
 	var data struct {
 		StartTime   int64
 		EndTime     int64
@@ -46,7 +53,7 @@ func (c *Client) GetRoomAvailability(ctx context.Context, roomID, buildingID, da
 		List        []occupiedSlot
 	}
 	if err := c.post(ctx, "/api/Seminar/seminar", map[string]any{
-		"room": roomID, "area": buildingID, "day": day,
+		"room": roomID, "area": JiadingBuildingID, "day": day,
 	}, 1, &data); err != nil {
 		return Availability{}, err
 	}
@@ -63,7 +70,14 @@ func (c *Client) GetRoomAvailability(ctx context.Context, roomID, buildingID, da
 	return availability, nil
 }
 
-func (c *Client) GetRoomSchedule(ctx context.Context, roomID, buildingID string) ([]Availability, error) {
+func (c *Client) GetRoomSchedule(ctx context.Context, roomID string) ([]Availability, error) {
+	if _, err := c.GetRoomDetails(ctx, roomID); err != nil {
+		return nil, err
+	}
+	return c.getRoomSchedule(ctx, roomID)
+}
+
+func (c *Client) getRoomSchedule(ctx context.Context, roomID string) ([]Availability, error) {
 	var data struct {
 		List []struct {
 			Date string
@@ -80,7 +94,7 @@ func (c *Client) GetRoomSchedule(ctx context.Context, roomID, buildingID string)
 		}
 	}
 	if err := c.post(ctx, "/api/Seminar/v1seminar", map[string]any{
-		"room": roomID, "area": buildingID,
+		"room": roomID, "area": JiadingBuildingID,
 	}, 1, &data); err != nil {
 		return nil, err
 	}
@@ -111,7 +125,7 @@ func (c *Client) GetRoomSchedule(ctx context.Context, roomID, buildingID string)
 	return schedule, nil
 }
 
-func (c *Client) FindAvailableRooms(ctx context.Context, day, start, end, buildingID string, people int) ([]Room, error) {
+func (c *Client) FindAvailableRooms(ctx context.Context, day, start, end string, people int) ([]Room, error) {
 	window, err := parseBookingInterval(day, start, end)
 	if err != nil {
 		return nil, err
@@ -123,10 +137,10 @@ func (c *Client) FindAvailableRooms(ctx context.Context, day, start, end, buildi
 
 	available := make([]Room, 0)
 	for _, room := range rooms {
-		if room.FullyBooked == "1" || (buildingID != "" && room.BuildingID != buildingID) {
+		if room.FullyBooked == "1" {
 			continue
 		}
-		schedule, err := c.GetRoomSchedule(ctx, room.ID, room.BuildingID)
+		schedule, err := c.getRoomSchedule(ctx, room.ID)
 		if err != nil {
 			return nil, fmt.Errorf("room %s: %w", room.ID, err)
 		}

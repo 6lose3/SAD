@@ -41,11 +41,7 @@ func (r *Record) ExecuteMail(ctx context.Context, newClient func() *http.Client,
 func (r *Record) ExecuteLibrary(ctx context.Context, newClient func() *http.Client, run func(context.Context, *library.Client) (any, error)) (httpx.Result, error) {
 	return executeWithSession(ctx, r, "同济大学图书馆", &r.libraryClient,
 		func(ctx context.Context, studentID, password string) (*library.Client, error) {
-			client, err := library.Login(ctx, newClient(), studentID, password)
-			if err != nil && !errors.Is(err, iam.ErrCaptcha) {
-				return nil, httpx.NewFault(502, "LIBRARY_LOGIN_FAILED", "图书馆登录失败")
-			}
-			return client, err
+			return library.Login(ctx, newClient(), studentID, password)
 		}, run)
 }
 
