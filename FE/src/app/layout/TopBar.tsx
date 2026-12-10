@@ -25,15 +25,17 @@ export default function TopBar({
         </button>
         <strong>{page === "chat" ? "济事通" : pageNames[page]}</strong>
       </div>
-      <div className="topbar-right">
-        <button
-          className="icon-button help-button"
-          aria-label="关于济事通"
-          onClick={openAbout}
-        >
-          <CircleHelp size={20} />
-        </button>
-      </div>
+      {page !== "services" && (
+        <div className="topbar-right">
+          <button
+            className="icon-button help-button"
+            aria-label="关于济事通"
+            onClick={openAbout}
+          >
+            <CircleHelp size={20} />
+          </button>
+        </div>
+      )}
     </header>
   );
 }

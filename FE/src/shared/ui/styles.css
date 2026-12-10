@@ -120,36 +120,6 @@
 .text-link:hover {
   color: #202020;
 }
-.tabs {
-  display: flex;
-  gap: 26px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 22px;
-}
-.tabs button {
-  position: relative;
-  padding: 0 1px 13px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: #999;
-  white-space: nowrap;
-}
-.tabs button.active {
-  color: #333;
-  font-weight: 550;
-}
-.tabs button.active:after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  background: #555;
-}
-.tabs button > span,
 .count {
   font-size: 10px;
   min-width: 17px;
@@ -625,12 +595,6 @@
   .filter-pills button {
     font-size: 10px;
     padding: 7px 8px;
-  }
-  .tabs {
-    gap: 23px;
-  }
-  .tabs button {
-    font-size: 12px;
   }
   .stat-grid.three {
     gap: 10px;

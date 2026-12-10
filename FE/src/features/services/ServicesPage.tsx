@@ -32,20 +32,17 @@ export default function ServicesPage({
   onCloseDetail,
 }: Props) {
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState("服务广场");
   const [detail, setDetail] = useState<string | null>(null);
   const [feedback, setFeedback] = useState(false);
   useEffect(() => {
     setDetail(selectedId);
   }, [selectedId]);
   const selected = services.find((service) => service.id === detail);
-  const enabled = services.filter((service) => service.enabled);
-  const filtered = (tab === "我的服务" ? enabled : services).filter((service) =>
+  const filtered = services.filter((service) =>
     (service.name + service.description + service.author)
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
-  const noEnabledServices = tab === "我的服务" && !enabled.length;
 
   function closeDetail() {
     setDetail(null);
@@ -56,20 +53,6 @@ export default function ServicesPage({
   return (
     <div className="page-container">
       <PageHeading title="MCP 服务" description="浏览济事通提供的校园工具。" />
-      <div className="tabs">
-        <button
-          className={tab === "服务广场" ? "active" : ""}
-          onClick={() => setTab("服务广场")}
-        >
-          服务广场 <span>{services.length}</span>
-        </button>
-        <button
-          className={tab === "我的服务" ? "active" : ""}
-          onClick={() => setTab("我的服务")}
-        >
-          我的服务 <span>{enabled.length}</span>
-        </button>
-      </div>
       <div className="filter-row">
         <SearchBox
           value={search}
@@ -111,14 +94,7 @@ export default function ServicesPage({
           ))}
         </div>
       ) : (
-        <Empty
-          title={noEnabledServices ? "还没有启用服务" : "未找到服务"}
-          description={
-            noEnabledServices
-              ? "可以在服务广场查看并启用服务。"
-              : "试试其他关键词。"
-          }
-        />
+        <Empty title="未找到服务" description="试试其他关键词。" />
       )}
       {selected && (
         <Modal title={selected.name} onClose={closeDetail} wide>
