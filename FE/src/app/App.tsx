@@ -20,7 +20,12 @@ import LoginPage from "../features/auth/LoginPage";
 
 export default function App() {
   const { route, navigate } = useHashRoute();
-  const { text: toastText, show: toast, dismiss: dismissToast } = useToast();
+  const {
+    text: toastText,
+    error: toastError,
+    show: toast,
+    dismiss: dismissToast,
+  } = useToast();
   const {
     workspace,
     setWorkspace,
@@ -169,7 +174,9 @@ export default function App() {
         </main>
       </div>
 
-      {toastText && <Toast text={toastText} onDismiss={dismissToast} />}
+      {toastText && (
+        <Toast text={toastText} error={toastError} onDismiss={dismissToast} />
+      )}
 
       <SearchDialog
         open={searchOpen}

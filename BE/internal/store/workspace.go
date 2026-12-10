@@ -35,7 +35,8 @@ type Workspace struct {
 
 type State struct {
 	Workspace
-	Profile Profile `json:"profile"`
+	Profile       Profile         `json:"profile"`
+	AgentServices map[string]bool `json:"-"`
 }
 
 func Empty() State {
@@ -58,8 +59,13 @@ type userRow struct {
 
 type workspaceRow struct {
 	bun.BaseModel `bun:"table:workspaces,alias:w"`
-	UserID        string    `bun:"user_id,pk"`
-	Body          Workspace `bun:"body,type:jsonb"`
+	UserID        string        `bun:"user_id,pk"`
+	Body          workspaceBody `bun:"body,type:jsonb"`
+}
+
+type workspaceBody struct {
+	Workspace
+	AgentServices map[string]bool `json:"agentServices,omitempty"`
 }
 
 type Workspaces struct{ db *bun.DB }
@@ -69,8 +75,8 @@ func NewWorkspaces(db *bun.DB) *Workspaces { return &Workspaces{db: db} }
 
 func (s *Workspaces) Load(ctx context.Context, userID string) (State, error) {
 	var row struct {
-		Body         Workspace `bun:"body,type:jsonb"`
-		HasWorkspace bool      `bun:"has_workspace"`
+		Body         workspaceBody `bun:"body,type:jsonb"`
+		HasWorkspace bool          `bun:"has_workspace"`
 		Profile      `bun:"embed:"`
 	}
 	err := s.db.NewSelect().
@@ -87,19 +93,30 @@ func (s *Workspaces) Load(ctx context.Context, userID string) (State, error) {
 		state.Profile = row.Profile
 		return state, nil
 	}
-	return State{Workspace: row.Body, Profile: row.Profile}, nil
+	return State{Workspace: row.Body.Workspace, Profile: row.Profile, AgentServices: row.Body.AgentServices}, nil
 }
 
 // Save preserves the independent settings and the retired service records.
-func (s *Workspaces) Save(ctx context.Context, userID string, state State) error {
-	body := state.Workspace
+func (s *Workspaces) Save(ctx context.Context, userID string, body Workspace) (map[string]bool, error) {
 	body.Preferences = Preferences{}
 	body.UsageThreshold = 80
+	row := workspaceRow{UserID: userID, Body: workspaceBody{Workspace: body}}
+	err := s.db.NewInsert().Model(&row).Column("user_id", "body").
+		On("CONFLICT (user_id) DO UPDATE").
+		Set(`body = EXCLUDED.body || jsonb_build_object('preferences', w.body->'preferences', 'usageThreshold', w.body->'usageThreshold',
+			'agentServices', COALESCE(w.body->'agentServices', '{}'::jsonb))
+			|| CASE WHEN w.body->'services' IS NOT NULL THEN jsonb_build_object('services', w.body->'services') ELSE '{}'::jsonb END`).
+		Set("updated_at = CURRENT_TIMESTAMP").Returning("body").Scan(ctx)
+	return row.Body.AgentServices, err
+}
+
+func (s *Workspaces) SaveAgentService(ctx context.Context, userID, serviceID string, enabled bool) error {
+	body := workspaceBody{Workspace: Empty().Workspace, AgentServices: map[string]bool{serviceID: enabled}}
 	row := workspaceRow{UserID: userID, Body: body}
 	_, err := s.db.NewInsert().Model(&row).Column("user_id", "body").
 		On("CONFLICT (user_id) DO UPDATE").
-		Set(`body = EXCLUDED.body || jsonb_build_object('preferences', w.body->'preferences', 'usageThreshold', w.body->'usageThreshold')
-			|| CASE WHEN w.body->'services' IS NOT NULL THEN jsonb_build_object('services', w.body->'services') ELSE '{}'::jsonb END`).
+		Set(`body = jsonb_set(w.body, '{agentServices}',
+			COALESCE(w.body->'agentServices', '{}'::jsonb) || (EXCLUDED.body->'agentServices'))`).
 		Set("updated_at = CURRENT_TIMESTAMP").Exec(ctx)
 	return err
 }

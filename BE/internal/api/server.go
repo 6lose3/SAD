@@ -69,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/workspace", s.workspace)
 	register("/api/settings/profile", "PUT", s.saveProfile)
 	register("/api/settings/preferences", "PUT", s.savePreferences)
+	register("/api/settings/agent-services/{id}", "PUT", s.saveAgentService)
 	register("/api/settings/usage-threshold", "PUT", s.saveUsageThreshold)
 	register("/api/settings/avatar", "POST", s.uploadAvatar)
 	register("/api/images/{name}", "GET", s.image)

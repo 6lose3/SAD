@@ -5,6 +5,7 @@ export type Service = {
   color: string;
   description: string;
   enabled: boolean;
+  agentEnabled: boolean;
   tools: string[];
   permission: string;
 };

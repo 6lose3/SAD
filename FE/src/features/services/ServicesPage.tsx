@@ -7,12 +7,13 @@ import { SaveButton } from "../../shared/ui/SaveButton";
 import { SearchBox } from "../../shared/ui/SearchBox";
 import { ServiceIcon } from "./ServiceIcon";
 import { Toggle } from "../../shared/ui/Toggle";
+import { ApiError } from "../../shared/api/errors";
 import { type Service } from "./types";
 
 type Props = {
   services: Service[];
-  toggleService: (id: string) => void;
-  toast: (s: string) => void;
+  setAgentService: (id: string, enabled: boolean) => Promise<void>;
+  toast: (message: string, error?: boolean) => void;
   recordFeedback: (service: string, content: string) => void;
   selectedId: string | null;
   onCloseDetail: () => void;
@@ -20,7 +21,7 @@ type Props = {
 
 export default function ServicesPage({
   services,
-  toggleService,
+  setAgentService,
   toast,
   recordFeedback,
   selectedId,
@@ -29,6 +30,7 @@ export default function ServicesPage({
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<string | null>(null);
   const [feedback, setFeedback] = useState(false);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     setDetail(selectedId);
   }, [selectedId]);
@@ -45,11 +47,28 @@ export default function ServicesPage({
     onCloseDetail();
   }
 
+  async function toggleAgentService(service: Service, closeOnSuccess = false) {
+    setSaving(true);
+    try {
+      await setAgentService(service.id, !service.agentEnabled);
+      if (closeOnSuccess) closeDetail();
+    } catch (reason) {
+      toast(
+        reason instanceof ApiError
+          ? reason.fault.message
+          : "无法保存聊天工具设置。",
+        true,
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="page-container">
       <PageHeading
         title="MCP 服务"
-        description="服务开关用于关联的定时任务。"
+        description="选择聊天助手可以使用的校园工具，设置对下一条消息生效。"
       />
       <div className="filter-row">
         <SearchBox
@@ -74,11 +93,12 @@ export default function ServicesPage({
               <p>{service.description}</p>
               <div className="service-card-bottom">
                 <Toggle
-                  label={`启用${service.name}`}
-                  checked={service.enabled}
+                  label={`允许聊天使用${service.name}`}
+                  checked={service.agentEnabled}
+                  disabled={saving}
                   onChange={() =>
-                    service.enabled
-                      ? toggleService(service.id)
+                    service.agentEnabled
+                      ? void toggleAgentService(service)
                       : setDetail(service.id)
                   }
                 />
@@ -143,12 +163,10 @@ export default function ServicesPage({
           <div className="modal-footer">
             <button
               className="button primary"
-              onClick={() => {
-                toggleService(selected.id);
-                closeDetail();
-              }}
+              disabled={saving}
+              onClick={() => void toggleAgentService(selected, true)}
             >
-              {selected.enabled ? "停用服务" : "启用服务"}
+              {selected.agentEnabled ? "关闭聊天使用" : "允许聊天使用"}
             </button>
           </div>
         </Modal>

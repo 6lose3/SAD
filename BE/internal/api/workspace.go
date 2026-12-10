@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"slices"
 
@@ -11,14 +12,15 @@ import (
 const legacyCampusServiceID = "campus"
 
 type workspaceService struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Icon        string   `json:"icon"`
-	Color       string   `json:"color"`
-	Description string   `json:"description"`
-	Enabled     bool     `json:"enabled"`
-	Tools       []string `json:"tools"`
-	Permission  string   `json:"permission"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Icon         string   `json:"icon"`
+	Color        string   `json:"color"`
+	Description  string   `json:"description"`
+	Enabled      bool     `json:"enabled"`
+	AgentEnabled bool     `json:"agentEnabled"`
+	Tools        []string `json:"tools"`
+	Permission   string   `json:"permission"`
 }
 
 type workspaceResponse struct {
@@ -87,13 +89,76 @@ func expandLegacyEnabledServices(enabled []string) []string {
 
 func validEnabledServices(enabled []string) bool {
 	for i, id := range enabled {
-		if slices.Contains(enabled[:i], id) || !slices.ContainsFunc(campusServices[:], func(service workspaceService) bool {
-			return service.ID == id
-		}) {
+		if slices.Contains(enabled[:i], id) || !knownCampusService(id) {
 			return false
 		}
 	}
 	return true
+}
+
+func knownCampusService(id string) bool {
+	return slices.ContainsFunc(campusServices[:], func(service workspaceService) bool {
+		return service.ID == id
+	})
+}
+
+func agentServiceEnabled(overrides map[string]bool, id string) bool {
+	enabled, set := overrides[id]
+	return !set || enabled
+}
+
+func (s *Server) agentGrant(ctx context.Context, userID string) (string, error) {
+	state, err := s.state.Load(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	var enabled []string
+	for _, service := range campusServices {
+		if agentServiceEnabled(state.AgentServices, service.ID) {
+			enabled = append(enabled, service.ID)
+		}
+	}
+	if len(enabled) == 0 {
+		return "", nil
+	}
+	var grant struct {
+		Token string `json:"token"`
+	}
+	err = s.campus.Call(ctx, "POST", "/internal/agent/grants", "", map[string]any{"userId": userID, "services": enabled}, &grant)
+	if err != nil {
+		return "", err
+	}
+	if grant.Token == "" {
+		return "", httpx.NewFault(502, "MCP_INVALID_RESPONSE", "MCP 未返回本轮工具授权")
+	}
+	return grant.Token, nil
+}
+
+func (s *Server) saveAgentService(w http.ResponseWriter, r *http.Request) {
+	user := s.browser(w, r)
+	if user == nil {
+		return
+	}
+	id := r.PathValue("id")
+	if !knownCampusService(id) {
+		httpx.Fail(w, r, httpx.NewFault(400, "INVALID_SERVICE", "未知的 MCP 服务"))
+		return
+	}
+	var input struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !httpx.Decode(w, r, &input, 1024) {
+		return
+	}
+	if input.Enabled == nil {
+		httpx.Fail(w, r, httpx.NewFault(400, "INVALID_ARGUMENTS", "请指定是否允许聊天使用此服务"))
+		return
+	}
+	if err := s.state.SaveAgentService(r.Context(), user.Identity.ID, id, *input.Enabled); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, r, map[string]bool{"enabled": *input.Enabled})
 }
 
 func workspaceView(state store.State) workspaceResponse {
@@ -101,6 +166,7 @@ func workspaceView(state store.State) workspaceResponse {
 	services := slices.Clone(campusServices[:])
 	for i := range services {
 		services[i].Enabled = slices.Contains(state.EnabledServices, services[i].ID)
+		services[i].AgentEnabled = agentServiceEnabled(state.AgentServices, services[i].ID)
 	}
 	return workspaceResponse{State: state, Services: services}
 }
@@ -128,12 +194,12 @@ func (s *Server) workspace(w http.ResponseWriter, r *http.Request) {
 			httpx.Fail(w, r, httpx.NewFault(400, "INVALID_SERVICE", "只能启用平台提供的 MCP 服务"))
 			return
 		}
-		state := store.State{Workspace: body}
-		if err := s.state.Save(r.Context(), user.Identity.StudentID, state); err != nil {
+		agentServices, err := s.state.Save(r.Context(), user.Identity.StudentID, body)
+		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		httpx.JSON(w, r, workspaceView(state))
+		httpx.JSON(w, r, workspaceView(store.State{Workspace: body, AgentServices: agentServices}))
 	default:
 		w.Header().Set("Allow", "GET, PUT")
 		httpx.Fail(w, r, httpx.NewFault(405, "METHOD_NOT_ALLOWED", "不支持该请求方法"))

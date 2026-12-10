@@ -63,10 +63,14 @@ func TestSiteAccountMCPGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.server.config.ServiceKey = strings.TrimSpace(strings.Split(string(keyOutput), "key=")[1])
+	backend := httptest.NewServer(f.handler)
+	defer backend.Close()
 	command.Env = append(os.Environ(),
 		"MCP_AUTH_DB="+authPath,
 		"MCP_ADDR="+address,
 		"PUBLIC_ORIGIN="+f.server.config.PublicOrigin,
+		"BE_URL="+backend.URL,
+		"MCP_SERVICE_KEY="+f.server.config.ServiceKey,
 	)
 	command.Stderr = io.Discard
 	if err := command.Start(); err != nil {
@@ -138,9 +142,7 @@ func TestSiteAccountMCPGeneration(t *testing.T) {
 	if err != nil || oauth.Token == "" {
 		t.Fatalf("OAuth exchange failed: %v", err)
 	}
-	// Use an OAuth grant to test the real MCP/Agent stream without an upstream login.
-	f.server.connections[testID] = campus.Connection{Token: oauth.Token, Connected: true, ExpiresAt: time.Now().Add(time.Hour)}
-	f.campus.connections[testID] = f.server.connections[testID]
+	f.server.campus = campus.New(endpoint, f.server.config.ServiceKey)
 	client := mcp.NewClient(&mcp.Implementation{Name: "account-integration-test", Version: "1.0.0"}, nil)
 	transport := &mcp.StreamableClientTransport{
 		Endpoint: endpoint, HTTPClient: &http.Client{Transport: mcpGrantTransport{oauth.Token}, Timeout: 5 * time.Second},
@@ -173,31 +175,59 @@ func TestSiteAccountMCPGeneration(t *testing.T) {
 			return
 		}
 		var request struct {
-			Tools  []json.RawMessage
+			Tools  []struct{ Name string }
+			Input  json.RawMessage
 			Stream bool
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			t.Error(err)
 		}
-		if len(request.Tools) != len(tools.Tools) {
-			t.Errorf("model got %d tools, want %d", len(request.Tools), len(tools.Tools))
+		call := modelCalls.Add(1)
+		switch call {
+		case 1:
+			if len(request.Tools) != len(tools.Tools) {
+				t.Errorf("default model tools = %d, want %d", len(request.Tools), len(tools.Tools))
+			}
+		case 2, 3:
+			if len(request.Tools) != 1 || request.Tools[0].Name != "tongji_canvas_todos" {
+				t.Errorf("model should only see Canvas: %+v", request.Tools)
+			}
+		case 4:
+			if len(request.Tools) != 0 {
+				t.Error("all services disabled must produce a text-only model request")
+			}
 		}
 		if !request.Stream {
 			t.Error("model request must enable streaming")
 		}
-		modelCalls.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
-		for _, event := range []string{
+		writeEvents := func(events ...string) {
+			for _, event := range events {
+				_, _ = fmt.Fprintf(w, "data: %s\n\n", event)
+				w.(http.Flusher).Flush()
+			}
+		}
+		if call == 2 {
+			writeEvents(
+				`{"type":"response.created","response":{"id":"resp_fictional","status":"in_progress"}}`,
+				`{"type":"response.output_item.added","output_index":0,"item":{"id":"fictional_tool","type":"function_call","call_id":"fictional_call","name":"tongji_canvas_todos","arguments":"","status":"in_progress"}}`,
+				`{"type":"response.function_call_arguments.delta","output_index":0,"item_id":"fictional_tool","delta":"{}"}`,
+				`{"type":"response.output_item.done","output_index":0,"item":{"id":"fictional_tool","type":"function_call","call_id":"fictional_call","name":"tongji_canvas_todos","arguments":"{}","status":"completed"}}`,
+				`{"type":"response.completed","response":{"id":"resp_fictional","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`,
+			)
+			return
+		}
+		if call == 3 && !strings.Contains(string(request.Input), "CAMPUS_NOT_CONFIGURED") {
+			t.Error("missing campus password should reach the model as a tool error")
+		}
+		writeEvents(
 			`{"type":"response.created","response":{"id":"resp_fictional","status":"in_progress"}}`,
 			`{"type":"response.output_item.added","output_index":0,"item":{"id":"msg_fictional","type":"message","role":"assistant","status":"in_progress","content":[]}}`,
 			`{"type":"response.content_part.added","item_id":"msg_fictional","output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]}}`,
 			`{"type":"response.output_text.delta","item_id":"msg_fictional","output_index":0,"content_index":0,"delta":"Fictional local "}`,
 			`{"type":"response.output_text.delta","item_id":"msg_fictional","output_index":0,"content_index":0,"delta":"test reply."}`,
 			`{"type":"response.completed","response":{"id":"resp_fictional","status":"completed","model":"fictional-model","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`,
-		} {
-			_, _ = fmt.Fprintf(w, "data: %s\n\n", event)
-			w.(http.Flusher).Flush()
-		}
+		)
 	}))
 	defer model.Close()
 	runner, err := agent.New(ctx, agent.Config{MCPURL: endpoint, ModelURL: model.URL + "/v1", ModelKey: "fictional-model-key", ModelName: "fictional-model"})
@@ -235,5 +265,23 @@ func TestSiteAccountMCPGeneration(t *testing.T) {
 	}
 	if status != "completed" {
 		t.Fatalf("stored run status is %s", status)
+	}
+	for _, id := range []string{"academic", "mail", "news", "library"} {
+		wantStatus(t, f.request("PUT", "/api/settings/agent-services/"+id, map[string]bool{"enabled": false}, cookie), 200)
+	}
+	rr = f.request("POST", "/api/conversations/"+created.Data.ID+"/runs", map[string]string{"content": "Fictional Canvas lookup."}, cookie)
+	wantStatus(t, rr, 200)
+	if !strings.Contains(rr.Body.String(), `"type":"tool_result"`) ||
+		!strings.Contains(rr.Body.String(), `"code":"CAMPUS_NOT_CONFIGURED"`) ||
+		!strings.Contains(rr.Body.String(), `"type":"done"`) ||
+		strings.Contains(rr.Body.String(), `"type":"error"`) {
+		t.Fatalf("the missing campus session should fail just the tool: %s", rr.Body.String())
+	}
+	wantStatus(t, f.request("PUT", "/api/settings/agent-services/canvas", map[string]bool{"enabled": false}, cookie), 200)
+	f.server.campus = f.campus // The fake rejects every management request.
+	rr = f.request("POST", "/api/conversations/"+created.Data.ID+"/runs", map[string]string{"content": "Fictional plain chat."}, cookie)
+	wantStatus(t, rr, 200)
+	if !strings.Contains(rr.Body.String(), `"type":"done"`) || modelCalls.Load() != 4 {
+		t.Fatalf("text-only generation should complete without using MCP: %s", rr.Body.String())
 	}
 }

@@ -515,6 +515,9 @@
 .toast > svg {
   color: #829387;
 }
+.toast-error > svg {
+  color: #b43434;
+}
 .toast .icon-button {
   width: 20px;
   height: 20px;

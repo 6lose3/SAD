@@ -73,7 +73,7 @@ func (c serviceClients) libraryTools() []serviceTool {
 }
 
 func libraryTool[In any](c serviceClients, name, description string, action serviceAction, prepare func(*In) error, run func(context.Context, *library.Client, In) (any, error)) serviceTool {
-	return defineServiceTool(name, description, action, func(ctx context.Context, record *campus.Record, in In) (httpx.Result, error) {
+	return defineServiceTool(serviceLibrary, name, description, action, func(ctx context.Context, record *campus.Record, in In) (httpx.Result, error) {
 		if err := prepare(&in); err != nil {
 			return httpx.Result{}, err
 		}

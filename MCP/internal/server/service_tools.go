@@ -19,6 +19,7 @@ import (
 )
 
 type serviceTool struct {
+	service  string
 	name     string
 	writes   bool
 	register func(*Server, *mcp.Server, string)
@@ -45,9 +46,9 @@ func (s *Server) toolScopes(includeWrites bool) []string {
 	return scopes
 }
 
-func defineServiceTool[In any](name, description string, action serviceAction, run func(context.Context, *campus.Record, In) (httpx.Result, error)) serviceTool {
+func defineServiceTool[In any](service, name, description string, action serviceAction, run func(context.Context, *campus.Record, In) (httpx.Result, error)) serviceTool {
 	writes := action != serviceRead
-	return serviceTool{name: name, writes: writes, register: func(s *Server, protocol *mcp.Server, token string) {
+	return serviceTool{service: service, name: name, writes: writes, register: func(s *Server, protocol *mcp.Server, token string) {
 		annotations := &mcp.ToolAnnotations{ReadOnlyHint: !writes, IdempotentHint: !writes}
 		if writes {
 			destructive := action == serviceDestructive
@@ -55,7 +56,13 @@ func defineServiceTool[In any](name, description string, action serviceAction, r
 		}
 		mcp.AddTool(protocol, &mcp.Tool{Name: name, Description: description, Annotations: annotations},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-				record, err := s.authorizedRecord(ctx, token, name)
+				var record *campus.Record
+				var err error
+				if service == serviceNews {
+					_, _, err = s.authorizeTool(token, name)
+				} else {
+					record, err = s.authorizedRecord(ctx, token, name)
+				}
 				if err != nil {
 					return serviceToolFault(err, false)
 				}
@@ -100,11 +107,11 @@ func (c serviceClients) sessionFactory(timeout time.Duration) func() *http.Clien
 func newServiceTools(transport http.RoundTripper) []serviceTool {
 	clients := serviceClients{transport: transport}
 	tools := []serviceTool{
-		defineServiceTool("tongji_canvas_todos", "查询当前用户从今天起未提交、未免除的 Canvas 作业和测验，包含截止时间及链接。", serviceRead, clients.canvasTodos),
-		defineServiceTool("tongji_news_before", "从最新同济要闻向前查到 before 指定日期，包含当天。", serviceRead, clients.newsBefore),
-		defineServiceTool("tongji_mail_unread", "查询当前用户的同济邮箱收件箱未读邮件和摘要。", serviceRead, clients.mailUnread),
-		defineServiceTool("tongji_mail_before", "从最新收件往前查到 before 指定的收到时间，包含该时刻。", serviceRead, clients.mailBefore),
-		defineServiceTool("tongji_mail_send", "使用当前用户的同济邮箱实际发送一封纯文本邮件，返回投递结果。", serviceWrite, clients.mailSend),
+		defineServiceTool(serviceCanvas, "tongji_canvas_todos", "查询当前用户从今天起未提交、未免除的 Canvas 作业和测验，包含截止时间及链接。", serviceRead, clients.canvasTodos),
+		defineServiceTool(serviceNews, "tongji_news_before", "从最新同济要闻向前查到 before 指定日期，包含当天。", serviceRead, clients.newsBefore),
+		defineServiceTool(serviceMail, "tongji_mail_unread", "查询当前用户的同济邮箱收件箱未读邮件和摘要。", serviceRead, clients.mailUnread),
+		defineServiceTool(serviceMail, "tongji_mail_before", "从最新收件往前查到 before 指定的收到时间，包含该时刻。", serviceRead, clients.mailBefore),
+		defineServiceTool(serviceMail, "tongji_mail_send", "使用当前用户的同济邮箱实际发送一封纯文本邮件，返回投递结果。", serviceWrite, clients.mailSend),
 	}
 	return append(tools, clients.libraryTools()...)
 }
@@ -127,14 +134,16 @@ func (c serviceClients) canvasTodos(ctx context.Context, record *campus.Record, 
 	return record.CanvasTodos(ctx, c.sessionFactory(60*time.Second))
 }
 
-func (c serviceClients) newsBefore(ctx context.Context, record *campus.Record, in newsBeforeArgs) (httpx.Result, error) {
-	return record.ExecuteService(ctx, "同济大学新闻网", func(ctx context.Context, _, _ string) (any, error) {
-		cutoff, err := time.Parse(time.DateOnly, in.Before)
-		if err != nil {
-			return nil, invalidServiceArguments("before 必须使用 YYYY-MM-DD 格式")
-		}
-		return news.Fetch(ctx, &http.Client{Transport: c.transport, Timeout: 30 * time.Second}, cutoff)
-	})
+func (c serviceClients) newsBefore(ctx context.Context, _ *campus.Record, in newsBeforeArgs) (httpx.Result, error) {
+	cutoff, err := time.Parse(time.DateOnly, in.Before)
+	if err != nil {
+		return httpx.Result{}, invalidServiceArguments("before 必须使用 YYYY-MM-DD 格式")
+	}
+	data, err := news.Fetch(ctx, &http.Client{Transport: c.transport, Timeout: 30 * time.Second}, cutoff)
+	if err != nil {
+		return httpx.Result{}, err
+	}
+	return httpx.Result{Mode: "live", Source: "同济大学新闻网", FetchedAt: time.Now().UTC(), Data: data}, nil
 }
 
 func (c serviceClients) mailUnread(ctx context.Context, record *campus.Record, _ noArgs) (httpx.Result, error) {

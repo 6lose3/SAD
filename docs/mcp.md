@@ -8,12 +8,13 @@
 - BE 负责本站登录、用户权限、同济学号密码的持久保存，以及教务连接的按需建立、复用和失效后的重新建立。本站登录 Session 留在 BE；前端只保存密码，不提供连接操作。
 - MCP 负责 API Key 与 OAuth 认证、教务登录、连接令牌签发，以及教务 Session 的获取和重新获取。
 
-## 三类凭证
+## 凭证
 
 | 凭证 | 使用方 | 用途与存储 |
 | --- | --- | --- |
 | 内部 API Key | BE | 认证连接、管理接口的调用方；MCP 在 SQLite 保存 Key 哈希 |
 | 用户连接令牌 | BE | 调用对应用户的教务工具；MCP 在内存保存令牌哈希与连接记录 |
+| Agent 本轮工具令牌 | BE 的 Agent | 绑定用户和本轮工具范围，MCP 在内存保存令牌哈希，有效期两分钟 |
 | OAuth 访问令牌 | 用户自己的客户端 | 按用户授权调用 MCP；MCP 在 SQLite 保存令牌哈希及授权信息 |
 
 内部 API Key 识别可信调用服务，不能直接当作平台用户身份。OAuth 访问令牌与用户连接令牌分别管理；外部客户端调用时携带 OAuth 访问令牌，无需持有内部 API Key。
@@ -28,7 +29,7 @@
 
 ## 建立教务连接
 
-1. 用户发起查询、对话或已授权的外部工具调用。BE 确认用户身份；连接未建立、已到期或 MCP 已丢失连接记录时，读取数据库保存的同济认证密码建立连接。有效连接直接复用；状态检查失败则明确报错。
+1. 用户查询或工具实际执行需要同济认证的操作时，BE 根据已验证的用户身份查找连接。连接未建立、已到期或 MCP 已丢失连接记录时，读取数据库保存的同济认证密码建立连接。有效连接直接复用；状态检查失败则明确报错。
 2. BE 使用内部 API Key 调用 MCP 的专门连接接口，通过请求体提交已确认的用户身份、学号和密码。
 3. MCP 完成教务登录，并确认登录返回的学号与本次授权账号一致。触发验证码时立即返回 `409 CAPTCHA_REQUIRED`，不获取图片、不提交验证码、不签发连接令牌。
 4. 仅在登录成功后，MCP 使用密码学安全随机源生成 32 字节的用户连接令牌，向 BE 返回令牌及固定到期时间；密码和教务 Session 不回传。
@@ -39,10 +40,11 @@
 ## 站内调用与 OAuth 接入
 
 - BE 调用工具时，通过 `Authorization: Bearer <用户连接令牌>` 携带凭证，不重复传学号密码。
+- 聊天开始时，BE 按账号设置请求本轮工具令牌，MCP 只列出授权范围内的工具，调用时再次校验范围。首次使用开关前沿用原有工具范围，之后的开关变更对下一条消息生效。关闭全部聊天工具时，Agent 直接使用文本模型。
 - 外部客户端通过 MCP 提供的 OAuth 授权码流程与 S256 PKCE 获取访问令牌。授权时复用平台登录，由 BE 通过受认证的内部流程向 MCP 确认用户身份及授权范围，不能直接信任浏览器提交的用户 ID。
 - 外部客户端通过 `Authorization: Bearer <OAuth访问令牌>` 调用。MCP 将令牌关联到稳定的平台用户 ID 和授权范围，再查找该用户当前有效的教务连接；不把令牌字符串本身当作用户 ID。
 - MCP 在每次请求入口检查令牌有效期、撤销状态和操作权限。工具参数仅包含学期等业务信息，用户身份从已验证的凭证记录取得。
-- 访问令牌有效但教务连接不存在或已到期时，MCP 在校验工具范围后，通过服务 Key 调用 BE 的内部连接管理接口。BE 用已保存密码建立连接，MCP 随后执行本次工具调用；未保存密码、触发验证码或认证失败时明确返回错误，不自动重试。握手和列举工具不触发教务登录。
+- 持本轮工具令牌或 OAuth 令牌实际调用需要同济认证的工具时，MCP 在校验工具范围后复用有效连接，或通过服务 Key 调用 BE 建立连接。未保存密码、触发验证码或认证失败时，本次工具调用返回错误。握手、列举工具和公开要闻查询无需同济认证。
 
 ### OAuth 在 SQLite 保存什么
 
@@ -92,11 +94,12 @@ MCP 为 `space.tongji.edu.cn` 补齐 TrustAsia 中间证书，并在图书馆连
 - BE 使用 `MCP_URL` 访问 MCP，使用 `MCP_SERVICE_KEY` 调用内部管理接口。跨服务器部署时将地址改为 HTTPS。本站 Session 仅由 BE 管理。
 - `POST /internal/connections`：使用服务 Key，接收 `userId`、`studentId`、`password`，返回 `token`、`connected` 和 `expiresAt`。教务连接固定有效期为 8 小时。
 - `POST /internal/connections/status`、`POST /internal/connections/revoke`：使用服务 Key，接收 `userId`；状态接口不返回令牌或密码。更新密码前 BE 撤销该用户的教务连接。
-- `POST /internal/tools/{name}` 与 `/mcp`：使用 Bearer 用户连接令牌或 OAuth 访问令牌；服务 Key 不能代替用户凭证。
+- `POST /internal/agent/grants`：使用服务 Key，接收已确认的 `userId` 和 `services`，返回本轮工具令牌。
+- `POST /internal/tools/{name}` 与 `/mcp`：使用 Bearer 用户连接令牌、Agent 本轮工具令牌或 OAuth 访问令牌；服务 Key 用于内部管理接口。
 - 浏览器只使用 `GET/PUT /api/campus/credentials` 查询是否配置密码、保存密码；前端不展示连接状态或操作，不再提供 `/api/campus/connect`。读取设置和保存密码不触发同济认证，BE 不向浏览器返回密码或连接令牌。
-- MCP 使用 `BE_URL`（Compose 为 `http://be:8081`）调用 `POST /internal/campus/ensure`，通过 `X-SAD-Service-Key` 鉴权，请求体仅含 OAuth 记录中的 `userId`。BE 仍通过专门连接接口将密码提交给 MCP；回调响应仅返回 `ready`，不返回凭证。
+- MCP 使用 `BE_URL`（Compose 为 `http://be:8081`）调用 `POST /internal/campus/ensure`，通过 `X-SAD-Service-Key` 鉴权，请求体仅含令牌授权记录中的 `userId`。BE 仍通过专门连接接口将密码提交给 MCP；回调响应仅返回 `ready`。
 - 发现教务 Session 失效的查询立即失败，不重试该业务请求。在连接仍有效的前提下，后续调用可以重新获取教务 Session；重新获取时仍受验证码失败规则约束。
-- MCP 每分钟清理过期连接、临时授权请求和授权码，同时在使用时检查有效期。
+- MCP 每分钟清理过期连接、本轮工具令牌、临时授权请求和授权码，同时在使用时检查有效期。
 
 ### 本地管理
 
@@ -122,4 +125,4 @@ docker compose run --rm --no-deps mcp -oauth-client-revoke <client_id>
 5. 同意后签发 1 分钟有效、只能使用一次的授权码。客户端向 `POST /oauth/token` 提交表单 `grant_type=authorization_code`、`client_id`、`redirect_uri`、`code`、`code_verifier` 和 `resource`，换取 8 小时访问令牌，不签发刷新令牌。
 6. `POST /oauth/revoke` 接收表单 `token`、`client_id` 撤销访问令牌。撤销 OAuth 不影响教务连接。客户端注销使用本地管理命令。
 
-MCP 重启后，旧用户连接令牌失效；有效 OAuth 仍可完成握手及列举工具，下次工具调用通过内部回调由 BE 自动建立连接。BE 重启会清空本站 Session 和其持有的连接令牌；站内用户重新登录后，下次查询或对话自动建立连接，有效外部 OAuth 不依赖本站浏览器 Session。已有连接的固定有效期不变，到期后仅在新的获授权请求需要时建立新连接。验证码和查询失败不自动重试业务请求。
+MCP 重启后，内存中的用户连接令牌和本轮工具令牌失效。有效 OAuth 仍可完成握手和列举工具，新消息会由 BE 申请新的本轮工具令牌。BE 重启会清空本站 Session，站内用户重新登录后，实际查询个人校园数据时再恢复连接。有效外部 OAuth 独立于本站浏览器 Session。验证码和查询失败由本次工具调用返回。

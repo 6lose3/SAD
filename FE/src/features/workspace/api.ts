@@ -28,3 +28,12 @@ export function saveWorkspace(workspace: WorkspaceState, signal: AbortSignal) {
     .map((service) => service.id);
   return api("workspace", { ...body, enabledServices }, signal, "PUT");
 }
+
+export function saveAgentService(id: string, enabled: boolean) {
+  return api<{ enabled: boolean }>(
+    `settings/agent-services/${encodeURIComponent(id)}`,
+    { enabled },
+    undefined,
+    "PUT",
+  );
+}

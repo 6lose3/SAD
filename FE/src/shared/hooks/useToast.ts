@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useToast() {
-  const [text, setText] = useState("");
+  const [notice, setNotice] = useState({ text: "", error: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -11,11 +11,18 @@ export function useToast() {
     [],
   );
 
-  const show = useCallback((message: string) => {
-    setText(message);
+  const show = useCallback((message: string, error = false) => {
+    setNotice({ text: message, error });
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setText(""), 4000);
+    timer.current = setTimeout(
+      () => setNotice({ text: "", error: false }),
+      4000,
+    );
   }, []);
 
-  return { text, show, dismiss: () => setText("") };
+  return {
+    ...notice,
+    show,
+    dismiss: () => setNotice({ text: "", error: false }),
+  };
 }

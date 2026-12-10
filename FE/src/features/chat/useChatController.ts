@@ -25,7 +25,7 @@ type Options = {
   chatId: string | null;
   routeKey: string;
   navigate: (page: Page, id?: string) => void;
-  toast: (message: string) => void;
+  toast: (message: string, error?: boolean) => void;
 };
 
 export function useChatController({
@@ -51,7 +51,7 @@ export function useChatController({
 
   function showError(reason: unknown) {
     if (reason instanceof Error && reason.name === "AbortError") return;
-    toast(reason instanceof Error ? reason.message : "请求失败");
+    toast(reason instanceof Error ? reason.message : "请求失败", true);
     if (reason instanceof ApiError && reason.fault.code === "UNAUTHENTICATED") {
       notifyAuthChanged();
     }
@@ -65,6 +65,10 @@ export function useChatController({
   }
 
   function receive(id: string, event: AgentEvent) {
+    if (event.type === "tool_result" && event.error) {
+      toast(event.error.message, true);
+      return;
+    }
     cache.setQueryData<InfiniteData<ConversationHistory, number>>(
       ["messages", userId, id],
       (previous) => {

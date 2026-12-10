@@ -16,7 +16,7 @@ type Props = {
   actions: WorkspaceActions;
   chat: ChatController;
   composer: ReactNode;
-  toast: (message: string) => void;
+  toast: (message: string, error?: boolean) => void;
   openFeedback: Dispatch<SetStateAction<string | null>>;
   deleteChat: Dispatch<SetStateAction<string | null>>;
 };
@@ -64,7 +64,7 @@ export default function AppPages({
     return (
       <ServicesPage
         services={state.services}
-        toggleService={actions.toggleService}
+        setAgentService={actions.setAgentService}
         toast={toast}
         recordFeedback={(service, content) =>
           actions.addNotice(`${service}的问题反馈已记录`, content, "services")
@@ -81,6 +81,7 @@ export default function AppPages({
         tasks={state.tasks}
         setTasks={actions.setTasks}
         services={state.services}
+        toggleService={actions.toggleService}
         models={state.models}
         toast={toast}
         selectedId={route.itemId}

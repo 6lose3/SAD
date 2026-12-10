@@ -27,7 +27,7 @@ func serviceTestSession(t *testing.T, s *Server, token string) *mcp.ClientSessio
 	t.Helper()
 	ctx := context.Background()
 	ct, st := mcp.NewInMemoryTransports()
-	serverSession, err := s.protocol(token).Connect(ctx, st, nil)
+	serverSession, err := s.protocol(token, "*").Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

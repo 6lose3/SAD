@@ -45,6 +45,7 @@ export type AgentEvent =
   | { type: "start"; run: Run; message: Message }
   | { type: "message_delta"; content: string }
   | { type: "message"; message: Message }
-  | { type: "tool_start" | "tool_result"; tool: string }
+  | { type: "tool_start"; tool: string }
+  | { type: "tool_result"; tool: string; error?: Fault }
   | { type: "error"; error: Fault; run: Run }
   | { type: "done"; run: Run };

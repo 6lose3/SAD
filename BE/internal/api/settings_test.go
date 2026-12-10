@@ -124,6 +124,35 @@ func TestSettingsPersistenceAndIsolation(t *testing.T) {
 	}
 }
 
+func TestAgentServiceSettingsSurviveWorkspaceSaves(t *testing.T) {
+	f := setup(t)
+	cookie := cookieNamed(t, f.register(t, testID), "sad_session")
+	stale := readState(t, f, cookie).Workspace
+	const path = "/api/settings/agent-services/"
+	wantStatus(t, f.request("PUT", path+"canvas", map[string]bool{"enabled": false}), 401)
+	wantStatus(t, f.request("PUT", path+"unknown", map[string]bool{"enabled": false}, cookie), 400)
+	wantStatus(t, f.request("PUT", path+"canvas", map[string]bool{}, cookie), 400)
+	wantStatus(t, f.request("PUT", path+"canvas", map[string]bool{"enabled": false}, cookie), 200)
+	wantStatus(t, f.request("PUT", path+"mail", map[string]bool{"enabled": false}, cookie), 200)
+	wantStatus(t, f.request("PUT", "/api/workspace", stale, cookie), 200)
+	wantStatus(t, f.request("PUT", "/api/workspace", map[string]any{"agentServices": map[string]bool{"canvas": true}}, cookie), 400)
+	for _, service := range readState(t, f, cookie).Services {
+		wantAgent := service.ID != "canvas" && service.ID != "mail"
+		if service.AgentEnabled != wantAgent || service.Enabled {
+			t.Fatalf("stale workspace save changed the independent setting: %+v", service)
+		}
+	}
+	other := cookieNamed(t, f.register(t, "20990002"), "sad_session")
+	for _, service := range readState(t, f, other).Services {
+		if !service.AgentEnabled || service.Enabled {
+			t.Fatalf("agent setting leaked to another account: %+v", service)
+		}
+	}
+	if f.campus.begins != 0 {
+		t.Fatal("changing Agent permissions must not log into campus")
+	}
+}
+
 func avatarRequest(f *fixture, data []byte, cookie *http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("POST", "/api/settings/avatar", bytes.NewReader(data))
 	req.Header.Set("Origin", "http://site.test")

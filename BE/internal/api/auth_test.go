@@ -322,7 +322,7 @@ func TestExistingWorkspaceSurvivesRegistration(t *testing.T) {
 	if err := store.NewWorkspaces(f.db).SaveUsageThreshold(context.Background(), testID, 67); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.NewWorkspaces(f.db).Save(context.Background(), testID, old); err != nil {
+	if _, err := store.NewWorkspaces(f.db).Save(context.Background(), testID, old.Workspace); err != nil {
 		t.Fatal(err)
 	}
 	rr := f.register(t, testID)

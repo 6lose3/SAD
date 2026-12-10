@@ -6,6 +6,7 @@ import { type Profile } from "../settings/types";
 import { type Service } from "../services/types";
 import { legacyCampusServiceId } from "../tasks/service";
 import { type Task } from "../tasks/types";
+import { saveAgentService } from "./api";
 
 type SetWorkspace = Dispatch<SetStateAction<WorkspaceState | undefined>>;
 
@@ -88,6 +89,22 @@ export function useWorkspaceActions(
     toast(service.enabled ? "已停用服务，关联任务已暂停" : "服务已启用");
   }
 
+  async function setAgentService(id: string, enabled: boolean) {
+    const result = await saveAgentService(id, enabled);
+    setWorkspace((current) => {
+      if (!current || current.profile.email !== state.profile.email)
+        return current;
+      return {
+        ...current,
+        services: current.services.map((service) =>
+          service.id === id
+            ? { ...service, agentEnabled: result.enabled }
+            : service,
+        ),
+      };
+    });
+  }
+
   return {
     fieldSetter,
     setTasks,
@@ -96,6 +113,7 @@ export function useWorkspaceActions(
     setCollapsed: fieldSetter("sidebarCollapsed"),
     addNotice,
     toggleService,
+    setAgentService,
   };
 }
 

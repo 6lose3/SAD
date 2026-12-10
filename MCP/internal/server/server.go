@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -27,6 +28,7 @@ type Server struct {
 	connections *campus.Connections
 	logger      *slog.Logger
 	services    []serviceTool
+	agentGrants sync.Map
 }
 
 func New(cfg Config, logger *slog.Logger) *Server {
@@ -39,8 +41,9 @@ func (s *Server) Cleanup(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case now := <-ticker.C:
 			s.connections.Cleanup()
+			s.cleanupAgentGrants(now)
 			if err := s.config.Auth.Cleanup(); err != nil {
 				s.logger.Error("auth cleanup failed")
 			}
@@ -74,6 +77,7 @@ func (s *Server) service(next http.HandlerFunc) http.HandlerFunc {
 }
 
 type authKey struct{}
+type protocolAuth struct{ token, listedScope string }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -83,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /internal/connections", s.service(s.connect))
 	mux.HandleFunc("POST /internal/connections/status", s.service(s.status))
 	mux.HandleFunc("POST /internal/connections/revoke", s.service(s.revoke))
+	mux.HandleFunc("POST /internal/agent/grants", s.service(s.issueAgentGrant))
 	mux.HandleFunc("POST /internal/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
 		var args campus.Arguments
 		if !httpx.Decode(w, r, &args, 8<<10) {
@@ -96,26 +101,40 @@ func (s *Server) Handler() http.Handler {
 		httpx.JSON(w, r, result)
 	})
 	s.oauthRoutes(mux)
-	transport := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server { return s.protocol(r.Context().Value(authKey{}).(string)) }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	transport := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		auth := r.Context().Value(authKey{}).(protocolAuth)
+		return s.protocol(auth.token, auth.listedScope)
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	mux.Handle("/mcp", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if origin := r.Header.Get("Origin"); origin != "" && origin != s.config.PublicOrigin {
 			httpx.Fail(w, r, httpx.NewFault(403, "ORIGIN_DENIED", "不允许该来源访问"))
 			return
 		}
 		token := httpx.Bearer(r)
-		if _, _, _, err := s.authorize(token); err != nil {
+		_, _, scope, err := s.authorize(token)
+		if err != nil {
 			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.config.PublicOrigin+`/.well-known/oauth-protected-resource"`)
 			s.fail(w, r, err)
 			return
 		}
+		if !strings.HasPrefix(token, agentTokenPrefix) {
+			scope = "*"
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-		transport.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, token)))
+		transport.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, protocolAuth{token, scope})))
 	}))
 	return httpx.Boundary(s.logger, mux)
 }
 func (s *Server) authorize(token string) (*campus.Record, string, string, error) {
 	if token == "" {
 		return nil, "", "", httpx.NewFault(401, "UNAUTHENTICATED", "请提供 MCP 授权令牌")
+	}
+	if strings.HasPrefix(token, agentTokenPrefix) {
+		grant, err := s.agentGrant(token)
+		if err != nil {
+			return nil, "", "", err
+		}
+		return s.connections.User(grant.userID), grant.userID, grant.scope, nil
 	}
 	if r := s.connections.Token(token); r != nil {
 		return r, r.UserID, "*", nil
@@ -127,13 +146,21 @@ func (s *Server) authorize(token string) (*campus.Record, string, string, error)
 	// OAuth remains valid independently of the current campus connection.
 	return s.connections.User(g.UserID), g.UserID, g.Scope, nil
 }
-func (s *Server) authorizedRecord(ctx context.Context, token, name string) (*campus.Record, error) {
+func (s *Server) authorizeTool(token, name string) (*campus.Record, string, error) {
 	record, userID, scope, err := s.authorize(token)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if scope != "*" && !contains(strings.Fields(scope), name) {
-		return nil, httpx.NewFault(403, "INSUFFICIENT_SCOPE", "未授权该校园工具")
+		return nil, "", httpx.NewFault(403, "INSUFFICIENT_SCOPE", "未授权该校园工具")
+	}
+	return record, userID, nil
+}
+
+func (s *Server) authorizedRecord(ctx context.Context, token, name string) (*campus.Record, error) {
+	record, userID, err := s.authorizeTool(token, name)
+	if err != nil {
+		return nil, err
 	}
 	if record == nil {
 		if err := s.ensureConnection(ctx, userID); err != nil {
@@ -228,9 +255,13 @@ type timetableArgs struct {
 	CalendarID int `json:"calendarId" jsonschema:"学期编号，从学期查询结果中取得"`
 }
 
-func (s *Server) protocol(token string) *mcp.Server {
+func (s *Server) protocol(token, listedScope string) *mcp.Server {
 	protocol := mcp.NewServer(&mcp.Implementation{Name: "sad-campus", Version: "0.1.0"}, nil)
+	names := strings.Fields(listedScope)
 	for _, spec := range campus.Tools {
+		if listedScope != "*" && !contains(names, spec.Name) {
+			continue
+		}
 		switch spec.Name {
 		case "tongji_training_scheme":
 			add(s, protocol, token, spec, func(in schemeArgs) campus.Arguments { return campus.Arguments{SchemeID: in.SchemeID} })
@@ -245,7 +276,9 @@ func (s *Server) protocol(token string) *mcp.Server {
 		}
 	}
 	for _, tool := range s.services {
-		tool.register(s, protocol, token)
+		if listedScope == "*" || contains(names, tool.name) {
+			tool.register(s, protocol, token)
+		}
 	}
 	return protocol
 }

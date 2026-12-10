@@ -17,6 +17,7 @@ import { PageHeading } from "../../shared/ui/PageHeading";
 import { SaveButton } from "../../shared/ui/SaveButton";
 import { SearchBox } from "../../shared/ui/SearchBox";
 import { Select } from "../../shared/ui/Select";
+import { Toggle } from "../../shared/ui/Toggle";
 import { ServiceIcon } from "../services/ServiceIcon";
 import { isTaskServiceEnabled, legacyCampusServiceId } from "./service";
 import { type Task } from "./types";
@@ -27,6 +28,7 @@ export default function TasksPage({
   tasks,
   setTasks,
   services,
+  toggleService,
   models,
   toast,
   selectedId,
@@ -35,6 +37,7 @@ export default function TasksPage({
   tasks: Task[];
   setTasks: Dispatch<SetStateAction<Task[]>>;
   services: Service[];
+  toggleService: (id: string) => void;
   models: Model[];
   toast: (s: string) => void;
   selectedId: string | null;
@@ -133,6 +136,21 @@ export default function TasksPage({
           </div>
         ))}
       </div>
+      <details className="panel task-service-settings">
+        <summary>管理任务关联服务</summary>
+        <div className="task-service-options">
+          {services.map((service) => (
+            <div className="task-service-option" key={service.id}>
+              <span>{service.name}</span>
+              <Toggle
+                label={`允许任务使用${service.name}`}
+                checked={service.enabled}
+                onChange={() => toggleService(service.id)}
+              />
+            </div>
+          ))}
+        </div>
+      </details>
       <div className="panel task-panel">
         <div className="filter-row">
           <div className="filter-pills">
