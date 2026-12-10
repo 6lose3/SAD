@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  ExternalLink,
-  LockKeyhole,
-  ShieldCheck,
-} from "lucide-react";
+import { CheckCircle2, ExternalLink, LockKeyhole } from "lucide-react";
 import { Empty } from "../../shared/ui/Empty";
 import { Modal } from "../../shared/ui/Modal";
 import { PageHeading } from "../../shared/ui/PageHeading";
@@ -39,7 +34,7 @@ export default function ServicesPage({
   }, [selectedId]);
   const selected = services.find((service) => service.id === detail);
   const filtered = services.filter((service) =>
-    (service.name + service.description + service.author)
+    (service.name + service.description)
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
@@ -52,7 +47,10 @@ export default function ServicesPage({
 
   return (
     <div className="page-container">
-      <PageHeading title="MCP 服务" description="浏览济事通提供的校园工具。" />
+      <PageHeading
+        title="MCP 服务"
+        description="服务开关用于关联的定时任务。"
+      />
       <div className="filter-row">
         <SearchBox
           value={search}
@@ -72,14 +70,9 @@ export default function ServicesPage({
                 onClick={() => setDetail(service.id)}
               >
                 <h3>{service.name}</h3>
-                <ShieldCheck size={15} />
               </button>
               <p>{service.description}</p>
-              <div className="service-tags">
-                <span>{service.category}</span>
-              </div>
               <div className="service-card-bottom">
-                <span>{service.author}</span>
                 <Toggle
                   label={`启用${service.name}`}
                   checked={service.enabled}
@@ -100,12 +93,8 @@ export default function ServicesPage({
         <Modal title={selected.name} onClose={closeDetail} wide>
           <div className="service-detail-intro">
             <ServiceIcon icon={selected.icon} color={selected.color} />
-            <div>
-              <strong>{selected.author}</strong>
-              <p>{selected.category}</p>
-            </div>
+            <p>{selected.description}</p>
           </div>
-          <p className="detail-description">{selected.description}</p>
           <h4>可用功能</h4>
           <div className="tool-list">
             {selected.tools.map((tool) => (

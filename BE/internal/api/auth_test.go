@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -187,9 +188,9 @@ func TestAccountLifecycle(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &loaded); err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Data.Profile.Email != account.Email(testID) || len(loaded.Data.Services) != 1 ||
-		loaded.Data.Services[0].ID != campusServiceID || loaded.Data.Services[0].Enabled {
-		t.Fatal("new account must have a verified profile and the official service disabled")
+	if loaded.Data.Profile.Email != account.Email(testID) || len(loaded.Data.Services) != 5 ||
+		slices.ContainsFunc(loaded.Data.Services, func(service workspaceService) bool { return service.Enabled }) {
+		t.Fatal("new account must have a verified profile and all five services disabled")
 	}
 	loaded.Data.Profile.Email = "other@example.test"
 	loaded.Data.Profile.Name = "Fictional Student"

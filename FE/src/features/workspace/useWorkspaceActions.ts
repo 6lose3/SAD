@@ -4,6 +4,7 @@ import { type WorkspaceState } from "./types";
 import { type Notice } from "../notifications/types";
 import { type Profile } from "../settings/types";
 import { type Service } from "../services/types";
+import { legacyCampusServiceId } from "../tasks/service";
 import { type Task } from "../tasks/types";
 
 type SetWorkspace = Dispatch<SetStateAction<WorkspaceState | undefined>>;
@@ -70,8 +71,9 @@ export function useWorkspaceActions(
     if (service.enabled) {
       setTasks((current) =>
         current.map((task) =>
-          task.service === id && task.status === "运行中"
-            ? { ...task, status: "已暂停" }
+          (task.service === id || task.service === legacyCampusServiceId) &&
+          task.status === "运行中"
+            ? { ...task, status: "已暂停", nextRun: undefined }
             : task,
         ),
       );

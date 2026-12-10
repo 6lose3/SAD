@@ -18,6 +18,7 @@ import { SaveButton } from "../../shared/ui/SaveButton";
 import { SearchBox } from "../../shared/ui/SearchBox";
 import { Select } from "../../shared/ui/Select";
 import { ServiceIcon } from "../services/ServiceIcon";
+import { isTaskServiceEnabled, legacyCampusServiceId } from "./service";
 import { type Task } from "./types";
 import { type Service } from "../services/types";
 import { type Model } from "../settings/types";
@@ -55,16 +56,18 @@ export default function TasksPage({
       (t.title + t.description).includes(search),
   );
   function toggle(task: Task) {
-    if (task.status !== "运行中") {
-      const service = services.find((item) => item.id === task.service);
-      if (!service?.enabled) {
-        toast(
-          service
-            ? "请先启用任务关联的 MCP 服务"
-            : "请编辑任务并重新选择关联服务",
-        );
-        return;
+    if (
+      task.status !== "运行中" &&
+      !isTaskServiceEnabled(services, task.service)
+    ) {
+      if (task.service === legacyCampusServiceId) {
+        toast("请启用全部 MCP 服务，或编辑任务改为关联单项服务");
+      } else if (services.some((service) => service.id === task.service)) {
+        toast("请先启用任务关联的 MCP 服务");
+      } else {
+        toast("请编辑任务并重新选择关联服务");
       }
+      return;
     }
     setTasks((v) =>
       v.map((t) =>
@@ -342,7 +345,7 @@ export default function TasksPage({
                 service,
                 model: String(data.get("model")),
                 notify: data.get("notify") === "on",
-                status: services.find((s) => s.id === service)?.enabled
+                status: isTaskServiceEnabled(services, service)
                   ? "运行中"
                   : "已暂停",
                 runs: editing?.runs || 0,
@@ -404,6 +407,11 @@ export default function TasksPage({
                   <option value="">
                     {services.length ? "请选择关联服务" : "暂无可用服务"}
                   </option>
+                  {editing?.service === legacyCampusServiceId && (
+                    <option value={legacyCampusServiceId}>
+                      原校园服务（全部）
+                    </option>
+                  )}
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

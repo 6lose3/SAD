@@ -1,13 +1,14 @@
 import { api } from "../../shared/api/client";
+import { isTaskServiceEnabled } from "../tasks/service";
 import type { WorkspaceState } from "./types";
 
 export async function getWorkspace(signal: AbortSignal) {
   const workspace = await api<WorkspaceState>("workspace", undefined, signal);
-  const availableServices = new Set(workspace.services.map(({ id }) => id));
   return {
     ...workspace,
     tasks: workspace.tasks.map((task) =>
-      task.status === "运行中" && !availableServices.has(task.service)
+      task.status === "运行中" &&
+      !isTaskServiceEnabled(workspace.services, task.service)
         ? { ...task, status: "已暂停" as const, nextRun: undefined }
         : task,
     ),

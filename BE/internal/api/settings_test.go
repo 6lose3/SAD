@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,28 +33,38 @@ func TestWorkspaceOnlyAcceptsOfficialServiceSettings(t *testing.T) {
 	f := setup(t)
 	cookie := cookieNamed(t, f.register(t, testID), "sad_session")
 	const legacyService = `{"id":"fictional-custom","owned":true,"review":"已公开","url":"https://mcp.example.test"}`
-	f.sql(t, `INSERT INTO workspaces (user_id, body) VALUES (?, jsonb_build_object('services', ?::jsonb))`, testID, "["+legacyService+"]")
+	f.sql(t, `INSERT INTO workspaces (user_id, body)
+		VALUES (?, jsonb_build_object('services', ?::jsonb, 'enabledServices', '["campus"]'::jsonb))`, testID, "["+legacyService+"]")
 
 	before := readState(t, f, cookie)
-	if len(before.Services) != 1 || before.Services[0].ID != campusServiceID || before.Services[0].Enabled {
-		t.Fatalf("legacy service was exposed: %+v", before.Services)
+	wantIDs := []string{"academic", "canvas", "mail", "news", "library"}
+	if len(before.Services) != len(wantIDs) || !slices.Equal(before.EnabledServices, wantIDs) {
+		t.Fatalf("legacy service setting did not expand to all five services: %+v", before.Services)
+	}
+	for i, service := range before.Services {
+		if service.ID != wantIDs[i] || !service.Enabled {
+			t.Fatalf("unexpected service in the expanded list: %+v", service)
+		}
 	}
 	for _, body := range []string{
 		`{"services":[` + legacyService + `]}`,
 		`{"enabledServices":["fictional-custom"]}`,
-		`{"enabledServices":["campus","campus"]}`,
+		`{"enabledServices":["canvas","canvas"]}`,
+		`{"enabledServices":["campus","library"]}`,
 	} {
 		wantStatus(t, f.request("PUT", "/api/workspace", json.RawMessage(body), cookie), 400)
 	}
 
 	body := store.Empty().Workspace
-	body.EnabledServices = []string{campusServiceID}
+	body.EnabledServices = []string{"canvas", "library"}
 	wantStatus(t, f.request("PUT", "/api/workspace", body, cookie), 200)
-	if !readState(t, f, cookie).Services[0].Enabled {
-		t.Fatal("official service preference was not saved")
+	for _, service := range readState(t, f, cookie).Services {
+		if service.Enabled != slices.Contains(body.EnabledServices, service.ID) {
+			t.Fatalf("service preference was not saved independently: %+v", service)
+		}
 	}
 	secondCookie := cookieNamed(t, f.register(t, "20990002"), "sad_session")
-	if readState(t, f, secondCookie).Services[0].Enabled {
+	if len(readState(t, f, secondCookie).EnabledServices) != 0 {
 		t.Fatal("service preference leaked across accounts")
 	}
 	var legacyID string
@@ -65,8 +76,8 @@ func TestWorkspaceOnlyAcceptsOfficialServiceSettings(t *testing.T) {
 	}
 	body.EnabledServices = []string{}
 	wantStatus(t, f.request("PUT", "/api/workspace", body, cookie), 200)
-	if readState(t, f, cookie).Services[0].Enabled || f.campus.begins != 0 {
-		t.Fatal("service should be disabled without a campus login")
+	if len(readState(t, f, cookie).EnabledServices) != 0 || f.campus.begins != 0 {
+		t.Fatal("all services should be disabled without a campus login")
 	}
 }
 
