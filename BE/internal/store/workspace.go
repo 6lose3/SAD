@@ -23,7 +23,7 @@ type Preferences struct {
 }
 
 type Workspace struct {
-	Services         json.RawMessage `json:"services"`
+	EnabledServices  []string        `json:"enabledServices"`
 	Tasks            json.RawMessage `json:"tasks"`
 	Models           json.RawMessage `json:"models"`
 	Notices          json.RawMessage `json:"notices"`
@@ -41,11 +41,11 @@ type State struct {
 func Empty() State {
 	return State{
 		Workspace: Workspace{
-			Services:       json.RawMessage(`[]`),
-			Tasks:          json.RawMessage(`[]`),
-			Models:         json.RawMessage(`[]`),
-			Notices:        json.RawMessage(`[]`),
-			UsageThreshold: 80,
+			EnabledServices: []string{},
+			Tasks:           json.RawMessage(`[]`),
+			Models:          json.RawMessage(`[]`),
+			Notices:         json.RawMessage(`[]`),
+			UsageThreshold:  80,
 		},
 	}
 }
@@ -90,7 +90,7 @@ func (s *Workspaces) Load(ctx context.Context, userID string) (State, error) {
 	return State{Workspace: row.Body, Profile: row.Profile}, nil
 }
 
-// Save writes workspace data without overwriting independently saved settings.
+// Save preserves the independent settings and the retired service records.
 func (s *Workspaces) Save(ctx context.Context, userID string, state State) error {
 	body := state.Workspace
 	body.Preferences = Preferences{}
@@ -98,7 +98,8 @@ func (s *Workspaces) Save(ctx context.Context, userID string, state State) error
 	row := workspaceRow{UserID: userID, Body: body}
 	_, err := s.db.NewInsert().Model(&row).Column("user_id", "body").
 		On("CONFLICT (user_id) DO UPDATE").
-		Set(`body = EXCLUDED.body || jsonb_build_object('preferences', w.body->'preferences', 'usageThreshold', w.body->'usageThreshold')`).
+		Set(`body = EXCLUDED.body || jsonb_build_object('preferences', w.body->'preferences', 'usageThreshold', w.body->'usageThreshold')
+			|| CASE WHEN w.body->'services' IS NOT NULL THEN jsonb_build_object('services', w.body->'services') ELSE '{}'::jsonb END`).
 		Set("updated_at = CURRENT_TIMESTAMP").Exec(ctx)
 	return err
 }

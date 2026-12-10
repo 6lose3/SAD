@@ -88,7 +88,6 @@ export function useWorkspaceActions(
 
   return {
     fieldSetter,
-    setServices,
     setTasks,
     setNotices,
     setProfile,

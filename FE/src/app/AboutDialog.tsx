@@ -32,7 +32,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
         </span>
         <span>
           <GraduationCap size={18} />
-          校园 MCP 共建
+          校园工具集成
         </span>
       </div>
       <div className="modal-footer">

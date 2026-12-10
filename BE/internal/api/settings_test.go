@@ -17,15 +17,57 @@ import (
 	"sad/be/internal/store"
 )
 
-func readState(t *testing.T, f *fixture, cookie *http.Cookie) store.State {
+func readState(t *testing.T, f *fixture, cookie *http.Cookie) workspaceResponse {
 	t.Helper()
 	rr := f.request("GET", "/api/workspace", nil, cookie)
 	wantStatus(t, rr, 200)
-	var result struct{ Data store.State }
+	var result struct{ Data workspaceResponse }
 	if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
 	return result.Data
+}
+
+func TestWorkspaceOnlyAcceptsOfficialServiceSettings(t *testing.T) {
+	f := setup(t)
+	cookie := cookieNamed(t, f.register(t, testID), "sad_session")
+	const legacyService = `{"id":"fictional-custom","owned":true,"review":"已公开","url":"https://mcp.example.test"}`
+	f.sql(t, `INSERT INTO workspaces (user_id, body) VALUES (?, jsonb_build_object('services', ?::jsonb))`, testID, "["+legacyService+"]")
+
+	before := readState(t, f, cookie)
+	if len(before.Services) != 1 || before.Services[0].ID != campusServiceID || before.Services[0].Enabled {
+		t.Fatalf("legacy service was exposed: %+v", before.Services)
+	}
+	for _, body := range []string{
+		`{"services":[` + legacyService + `]}`,
+		`{"enabledServices":["fictional-custom"]}`,
+		`{"enabledServices":["campus","campus"]}`,
+	} {
+		wantStatus(t, f.request("PUT", "/api/workspace", json.RawMessage(body), cookie), 400)
+	}
+
+	body := store.Empty().Workspace
+	body.EnabledServices = []string{campusServiceID}
+	wantStatus(t, f.request("PUT", "/api/workspace", body, cookie), 200)
+	if !readState(t, f, cookie).Services[0].Enabled {
+		t.Fatal("official service preference was not saved")
+	}
+	secondCookie := cookieNamed(t, f.register(t, "20990002"), "sad_session")
+	if readState(t, f, secondCookie).Services[0].Enabled {
+		t.Fatal("service preference leaked across accounts")
+	}
+	var legacyID string
+	if err := f.db.NewRaw("SELECT body->'services'->0->>'id' FROM workspaces WHERE user_id = ?", testID).Scan(context.Background(), &legacyID); err != nil {
+		t.Fatal(err)
+	}
+	if legacyID != "fictional-custom" {
+		t.Fatal("saving preferences changed the legacy service record")
+	}
+	body.EnabledServices = []string{}
+	wantStatus(t, f.request("PUT", "/api/workspace", body, cookie), 200)
+	if readState(t, f, cookie).Services[0].Enabled || f.campus.begins != 0 {
+		t.Fatal("service should be disabled without a campus login")
+	}
 }
 
 func TestSettingsPersistenceAndIsolation(t *testing.T) {

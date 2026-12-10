@@ -64,10 +64,8 @@ export default function AppPages({
     return (
       <ServicesPage
         services={state.services}
-        setServices={actions.setServices}
         toggleService={actions.toggleService}
         toast={toast}
-        admin={false}
         recordFeedback={(service, content) =>
           actions.addNotice(`${service}的问题反馈已记录`, content, "services")
         }

@@ -55,12 +55,16 @@ export default function TasksPage({
       (t.title + t.description).includes(search),
   );
   function toggle(task: Task) {
-    if (
-      task.status !== "运行中" &&
-      !services.find((s) => s.id === task.service)?.enabled
-    ) {
-      toast("请先在 MCP 目录启用该任务关联的服务");
-      return;
+    if (task.status !== "运行中") {
+      const service = services.find((item) => item.id === task.service);
+      if (!service?.enabled) {
+        toast(
+          service
+            ? "请先启用任务关联的 MCP 服务"
+            : "请编辑任务并重新选择关联服务",
+        );
+        return;
+      }
     }
     setTasks((v) =>
       v.map((t) =>
@@ -395,9 +399,11 @@ export default function TasksPage({
                 <Select
                   name="service"
                   aria-label="关联服务"
-                  defaultValue={editing?.service || services[0]?.id || ""}
+                  defaultValue={editing ? editing.service : services[0]?.id}
                 >
-                  {!services.length && <option value="">暂无可用服务</option>}
+                  <option value="">
+                    {services.length ? "请选择关联服务" : "暂无可用服务"}
+                  </option>
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

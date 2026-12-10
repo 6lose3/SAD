@@ -102,36 +102,6 @@ func (s *Server) Handler() http.Handler {
 	return httpx.Boundary(s.logger, origin)
 }
 
-func (s *Server) workspace(w http.ResponseWriter, r *http.Request) {
-	user := s.browser(w, r)
-	if user == nil {
-		return
-	}
-	switch r.Method {
-	case http.MethodGet:
-		state, err := s.state.Load(r.Context(), user.Identity.StudentID)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		httpx.JSON(w, r, state)
-	case http.MethodPut:
-		var body store.Workspace
-		if !httpx.Decode(w, r, &body, 64<<10) {
-			return
-		}
-		state := store.State{Workspace: body}
-		if err := s.state.Save(r.Context(), user.Identity.StudentID, state); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		httpx.JSON(w, r, state)
-	default:
-		w.Header().Set("Allow", "GET, PUT")
-		httpx.Fail(w, r, httpx.NewFault(405, "METHOD_NOT_ALLOWED", "不支持该请求方法"))
-	}
-}
-
 func (s *Server) cookie(w http.ResponseWriter, name, value, path string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: maxAge, HttpOnly: true, Secure: strings.HasPrefix(s.config.PublicOrigin, "https://"), SameSite: http.SameSiteStrictMode})
 }

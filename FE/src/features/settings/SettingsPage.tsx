@@ -248,7 +248,7 @@ export default function SettingsPage({
                 {
                   key: "services" as const,
                   title: "MCP 服务动态",
-                  text: "服务故障、审核进度与权限变化",
+                  text: "服务状态与权限变化",
                 },
                 {
                   key: "quota" as const,

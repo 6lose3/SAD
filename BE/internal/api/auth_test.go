@@ -183,12 +183,13 @@ func TestAccountLifecycle(t *testing.T) {
 
 	rr = f.request("GET", "/api/workspace", nil, cookie)
 	wantStatus(t, rr, 200)
-	var loaded struct{ Data store.State }
+	var loaded struct{ Data workspaceResponse }
 	if err := json.Unmarshal(rr.Body.Bytes(), &loaded); err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Data.Profile.Email != account.Email(testID) || string(loaded.Data.Services) != "[]" {
-		t.Fatal("new account must have verified profile and empty workspace")
+	if loaded.Data.Profile.Email != account.Email(testID) || len(loaded.Data.Services) != 1 ||
+		loaded.Data.Services[0].ID != campusServiceID || loaded.Data.Services[0].Enabled {
+		t.Fatal("new account must have a verified profile and the official service disabled")
 	}
 	loaded.Data.Profile.Email = "other@example.test"
 	loaded.Data.Profile.Name = "Fictional Student"
