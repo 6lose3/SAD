@@ -25,6 +25,9 @@ func localService(t *testing.T, handler http.HandlerFunc, toolCalls *atomic.Int3
 			Term string `json:"term"`
 		}) (*mcp.CallToolResult, any, error) {
 			toolCalls.Add(1)
+			if in.Term == "fictional-large" {
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "large-tool-marker " + strings.Repeat("假数据", 800)}}}, nil, nil
+			}
 			if in.Term != "fictional" {
 				return nil, nil, fmt.Errorf("unexpected term %q", in.Term)
 			}
@@ -81,6 +84,68 @@ func textDelta(w http.ResponseWriter, text string) {
 
 func finishResponse(w http.ResponseWriter, status string) {
 	sendSSE(w, "response."+status, `"response":{"id":"resp_fake","object":"response","model":"fictional-model","status":"`+status+`","output":[],"usage":{"input_tokens":1,"output_tokens":2,"total_tokens":3}}`)
+}
+
+func TestRunSummarizesOversizedToolResult(t *testing.T) {
+	var toolCalls, answerCalls, summaryCalls atomic.Int32
+	var sawToolResult atomic.Bool
+	service := localService(t, func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Stream bool            `json:"stream"`
+			Input  json.RawMessage `json:"input"`
+			Tools  []any           `json:"tools"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+			return
+		}
+		input := string(request.Input)
+		if !request.Stream {
+			summaryCalls.Add(1)
+			if strings.Contains(input, "large-tool-marker") {
+				sawToolResult.Store(true)
+			}
+			if len(request.Tools) != 0 {
+				t.Error("summary generation received callable tools")
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":"resp_summary","object":"response","status":"completed","model":"fictional-model","output":[{"type":"message","id":"summary","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Fictional tool action completed.","annotations":[]}]}]}`)
+			return
+		}
+		if answerCalls.Add(1) == 1 {
+			sendSSE(w, "response.created", `"response":{"id":"resp_tool","status":"in_progress"}`)
+			sendSSE(w, "response.output_item.added", `"output_index":0,"item":{"type":"function_call","id":"fc_fake","call_id":"call_fake","name":"fictional_lookup","arguments":"","status":"in_progress"}`)
+			sendSSE(w, "response.function_call_arguments.delta", `"output_index":0,"item_id":"fc_fake","delta":"{\"term\":\"fictional-large\"}"`)
+			sendSSE(w, "response.output_item.done", `"output_index":0,"item":{"type":"function_call","id":"fc_fake","call_id":"call_fake","name":"fictional_lookup","arguments":"{\"term\":\"fictional-large\"}","status":"completed"}`)
+			finishResponse(w, "completed")
+			return
+		}
+		if !strings.Contains(input, "latest fictional request") || !strings.Contains(input, "Fictional tool action completed.") ||
+			strings.Contains(input, "large-tool-marker") || strings.Contains(input, "function_call_output") {
+			t.Errorf("expected latest user request and tool summary in model input: %s", input)
+		}
+		startText(w)
+		textDelta(w, "Fictional reply.")
+		finishResponse(w, "completed")
+	}, &toolCalls)
+	service.contextBudget = 3072
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var reply string
+	err := service.Run(ctx, "fictional-grant", []Message{{Role: "user", Content: "latest fictional request"}}, func(event Event) error {
+		if event.Type == "message" {
+			reply = event.Content
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply != "Fictional reply." || answerCalls.Load() != 2 || toolCalls.Load() != 1 ||
+		summaryCalls.Load() < 2 || !sawToolResult.Load() {
+		t.Fatalf("reply=%q, answer calls=%d, tool calls=%d, summary calls=%d, saw tool result=%v",
+			reply, answerCalls.Load(), toolCalls.Load(), summaryCalls.Load(), sawToolResult.Load())
+	}
 }
 
 func TestRunStreamsBeforeModelCompletes(t *testing.T) {

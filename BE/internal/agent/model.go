@@ -16,18 +16,9 @@ type responsesModel struct{ *agenticopenai.ResponsesModel }
 
 func (m *responsesModel) Stream(ctx context.Context, input []*schema.AgenticMessage, opts ...model.Option) (*schema.StreamReader[*schema.AgenticMessage], error) {
 	common := model.GetCommonOptions(&model.Options{}, opts...)
-	tools := make([]map[string]any, 0, len(common.Tools))
-	for _, info := range common.Tools {
-		parameters, err := info.ParamsOneOf.ToJSONSchema()
-		if err != nil {
-			return nil, err
-		}
-		// Responses normalizes omitted strict to true. Explicit false keeps MCP's
-		// optional arguments optional; the MCP server validates the supplied values.
-		tools = append(tools, map[string]any{
-			"type": "function", "name": info.Name, "description": info.Desc,
-			"parameters": parameters, "strict": false,
-		})
+	tools, err := functionTools(common.Tools)
+	if err != nil {
+		return nil, err
 	}
 	options := append([]model.Option{}, opts...)
 	options = append(options, agenticopenai.WithExtraFields(map[string]any{"tools": tools}))
@@ -63,6 +54,22 @@ func (m *responsesModel) Stream(ctx context.Context, input []*schema.AgenticMess
 		}
 	}()
 	return reader, nil
+}
+
+func functionTools(infos []*schema.ToolInfo) ([]map[string]any, error) {
+	tools := make([]map[string]any, 0, len(infos))
+	for _, info := range infos {
+		parameters, err := info.ParamsOneOf.ToJSONSchema()
+		if err != nil {
+			return nil, err
+		}
+		// Keep MCP's optional arguments optional. The MCP server validates them.
+		tools = append(tools, map[string]any{
+			"type": "function", "name": info.Name, "description": info.Desc,
+			"parameters": parameters, "strict": false,
+		})
+	}
+	return tools, nil
 }
 
 func validateModelResponse(message *schema.AgenticMessage) error {

@@ -40,6 +40,15 @@ CREATE TABLE conversations (
 );
 CREATE INDEX conversations_recent ON conversations(user_id, updated_at DESC, id DESC);
 
+CREATE TABLE conversation_summaries (
+    user_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    through_sequence BIGINT NOT NULL,
+    PRIMARY KEY (user_id, conversation_id),
+    FOREIGN KEY (user_id, conversation_id) REFERENCES conversations(user_id, id) ON DELETE CASCADE
+);
+
 CREATE TABLE conversation_runs (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,

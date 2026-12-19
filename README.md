@@ -21,6 +21,7 @@ cp -n .env.example .env
 | `MODEL_BASE_URL` | 支持 Responses API 和工具调用的模型服务地址，如 `https://agi.tongji.edu.cn/v1`，不含 `/responses` |
 | `MODEL_API_KEY` | 模型 API 密钥 |
 | `MODEL_NAME` | 模型名称 |
+| `MODEL_CONTEXT_TOKENS` | 模型上下文窗口大小，默认 32768。Agent 会在估算输入接近预算时生成摘要 |
 
 注册邮件还需要配置以下 SMTP 参数：
 
@@ -82,7 +83,7 @@ BE 的 `api` 处理业务接口，`agent` 运行 Eino，`account` 管理账号�
 
 业务数据保存在 `postgres-data` 数据卷，`DB/init.sql` 仅在数据库首次初始化时执行。本站会话保存在 BE 内存中；教务 Session、密码副本和用户连接令牌哈希由 MCP 在内存管理，连接固定 8 小时有效。内部 API Key、OAuth 客户端及访问令牌哈希存放在 `mcp-auth` 数据卷的 SQLite 中。BE/MCP 重启后由 BE 在下次使用时按 [MCP 约定](docs/mcp.md) 自动建立连接，数据库保存的同济密码不受影响。
 
-数据库结构统一维护在 `DB/init.sql`，不再维护单独 migrations；已有数据卷不会自动执行初始化 SQL。本次未自动修改或清空已有业务数据。
+新数据库使用 `DB/init.sql` 初始化。BE 启动时会为已有数据库补建对话摘要表，已有对话会在达到摘要阈值时按需生成摘要。
 
 ## 常用命令
 

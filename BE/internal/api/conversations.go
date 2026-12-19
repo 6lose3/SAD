@@ -249,12 +249,12 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		return controller.Flush()
 	}
 	err = emit(streamEvent{Event: agent.Event{Type: "start"}, Run: &run, Message: &message})
+	var summary string
 	if err == nil {
-		messages := make([]agent.Message, len(history))
-		for i, m := range history {
-			messages[i] = agent.Message{Role: m.Role, Content: m.Content}
-		}
-		err = s.agent.Run(ctx, grant, messages, func(event agent.Event) error {
+		summary, history, err = s.agentHistory(ctx, run, history)
+	}
+	if err == nil {
+		err = s.agent.RunWithSummary(ctx, grant, summary, agentMessages(history), func(event agent.Event) error {
 			out := streamEvent{Event: event}
 			if event.Type == "message" {
 				persisted, err := s.chats.AppendAssistant(ctx, user.Identity.StudentID, run, event.Content)
@@ -293,4 +293,46 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = emit(streamEvent{Event: agent.Event{Type: "done"}, Run: &final})
+}
+
+func (s *Server) agentHistory(ctx context.Context, run store.Run, recent []store.Message) (string, []store.Message, error) {
+	summary, err := s.chats.Summary(ctx, run)
+	if err != nil {
+		return "", nil, err
+	}
+	for len(recent) > 0 && recent[0].Sequence <= summary.Through {
+		recent = recent[1:]
+	}
+	if len(recent) <= store.AgentHistoryLimit {
+		return summary.Content, recent, nil
+	}
+
+	// Leave room for more turns before the next summary call.
+	recent = recent[len(recent)-12:]
+	for summary.Through < recent[0].Sequence-1 {
+		batch, err := s.chats.SummaryBatch(ctx, run, summary.Through, recent[0].Sequence)
+		if err != nil {
+			return "", nil, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		summary.Content, err = s.agent.SummarizeHistory(ctx, summary.Content, agentMessages(batch))
+		if err != nil {
+			return "", nil, err
+		}
+		summary.Through = batch[len(batch)-1].Sequence
+		if err := s.chats.SaveSummary(ctx, run, summary); err != nil {
+			return "", nil, err
+		}
+	}
+	return summary.Content, recent, nil
+}
+
+func agentMessages(history []store.Message) []agent.Message {
+	messages := make([]agent.Message, len(history))
+	for i, message := range history {
+		messages[i] = agent.Message{Role: message.Role, Content: message.Content}
+	}
+	return messages
 }

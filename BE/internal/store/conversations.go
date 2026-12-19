@@ -11,6 +11,8 @@ import (
 	"sad/be/internal/httpx"
 )
 
+const AgentHistoryLimit = 20
+
 type Conversation struct {
 	bun.BaseModel `bun:"table:conversations,alias:c"`
 	UserID        string    `json:"-" bun:"user_id,pk"`
@@ -234,7 +236,7 @@ func (s *Conversations) Start(ctx context.Context, userID, id, model, content st
 			Where("user_id = ?", userID).Where("id = ?", id).Exec(ctx); err != nil {
 			return err
 		}
-		history, err = readMessages(ctx, tx, userID, id, 0, 20)
+		history, err = readMessages(ctx, tx, userID, id, 0, AgentHistoryLimit+1)
 		return err
 	})
 	return run, message, history, err
